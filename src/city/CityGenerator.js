@@ -1,5 +1,6 @@
 import { Roads } from './Roads.js';
 import { Buildings } from './Buildings.js';
+import { Landmarks } from './Landmarks.js';
 import { Traffic } from './Traffic.js';
 import { Pedestrians } from './Pedestrians.js';
 
@@ -7,8 +8,9 @@ export class CityGenerator {
   constructor(scene, collisionSystem) {
     this.roads = new Roads(scene);
     this.buildings = new Buildings(scene, collisionSystem);
-    this.traffic = new Traffic(scene, 20);
-    this.pedestrians = new Pedestrians(scene, 30);
+    this.landmarks = new Landmarks(scene, collisionSystem);
+    this.traffic = new Traffic(scene, 18);
+    this.pedestrians = new Pedestrians(scene, 24);
   }
 
   setComparisonMode(isBasic) {
@@ -18,6 +20,7 @@ export class CityGenerator {
 
   update(dt, time, playerCar) {
     this.roads.update(time);
+    this.landmarks.update(dt, time);
     this.traffic.update(dt, playerCar);
     this.pedestrians.update(dt, time, playerCar);
   }

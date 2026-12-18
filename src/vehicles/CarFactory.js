@@ -174,12 +174,10 @@ export class CarFactory {
     bodyGroup.name = 'bodyGroup';
     root.add(bodyGroup);
 
-    const paintMat = new THREE.MeshPhysicalMaterial({
+    const paintMat = new THREE.MeshStandardMaterial({
       color: paintHex,
-      metalness: 0.72,
-      roughness: 0.16,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06
+      metalness: 0.78,
+      roughness: 0.16
     });
 
     const carbonMat = getSharedMat('carbon', () => new THREE.MeshStandardMaterial({
@@ -188,13 +186,12 @@ export class CarFactory {
       roughness: 0.45
     }));
 
-    const glassMat = getSharedMat('car_glass', () => new THREE.MeshPhysicalMaterial({
-      color: 0x050b14,
-      metalness: 0.1,
-      roughness: 0.04,
+    const glassMat = getSharedMat('car_glass', () => new THREE.MeshStandardMaterial({
+      color: 0x060e18,
+      metalness: 0.25,
+      roughness: 0.06,
       transparent: true,
-      opacity: 0.56,
-      clearcoat: 1.0
+      opacity: 0.62
     }));
 
     const interiorMat = getSharedMat('interior', () => new THREE.MeshStandardMaterial({

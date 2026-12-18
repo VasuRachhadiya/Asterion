@@ -102,6 +102,12 @@ export class Buildings {
     for (let x = -660; x <= 660; x += 56) {
       for (let z = -660; z <= 660; z += 56) {
         if (isOnRoadOrWaterOrPark(x, z, 20)) continue;
+        // Reserve space for Railway corridor (x ≈ 645) and Landmarks (Hospital, Police, School, Mall)
+        if (Math.abs(x - 645) < 32) continue;
+        if (Math.hypot(x - 100, z + 200) < 42) continue;
+        if (Math.hypot(x - 100, z) < 38) continue;
+        if (Math.hypot(x - 100, z - 400) < 42) continue;
+        if (Math.hypot(x - 300, z + 200) < 48) continue;
 
         const district = getDistrictAt(x, z);
         if (district === 'West Harbor & Industrial' && rand() > 0.72) {
@@ -175,8 +181,8 @@ export class Buildings {
       const geo = new THREE.BoxGeometry(def.w, def.h, def.d);
       geo.translate(0, def.h / 2, 0);
       const inst = new THREE.InstancedMesh(geo, mats[def.matType], list.length);
-      inst.castShadow = true;
-      inst.receiveShadow = true;
+      inst.castShadow = false;
+      inst.receiveShadow = false;
 
       list.forEach((item, i) => {
         dummy.position.set(item.x, 0, item.z);

@@ -1,23 +1,23 @@
 export const GRAPHICS_PRESETS = {
   low: {
-    label: 'Low (Integrated GPU)',
-    pixelRatio: 0.85,
+    label: 'Low (Max FPS)',
+    pixelRatio: 0.78,
     trafficCount: 10,
     pedestrianCount: 14,
     headlights: false
   },
   medium: {
-    label: 'Medium (Balanced)',
-    pixelRatio: 1.0,
-    trafficCount: 18,
-    pedestrianCount: 24,
+    label: 'Medium (60 FPS Balanced)',
+    pixelRatio: 0.92,
+    trafficCount: 16,
+    pedestrianCount: 22,
     headlights: true
   },
   high: {
     label: 'High (Visual)',
-    pixelRatio: 1.35,
-    trafficCount: 26,
-    pedestrianCount: 36,
+    pixelRatio: 1.15,
+    trafficCount: 24,
+    pedestrianCount: 32,
     headlights: true
   }
 };

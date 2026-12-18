@@ -105,11 +105,10 @@ export class Traffic {
     for (let i = 0; i < 34; i++) {
       const variant = variants[i % variants.length];
       const car = new THREE.Group();
-      const bodyMat = new THREE.MeshPhysicalMaterial({
+      const bodyMat = new THREE.MeshStandardMaterial({
         color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
         metalness: 0.65,
-        roughness: 0.25,
-        clearcoat: 0.8
+        roughness: 0.24
       });
 
       const body = new THREE.Mesh(bodyGeos[variant], bodyMat);

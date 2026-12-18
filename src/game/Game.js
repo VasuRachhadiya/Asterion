@@ -60,6 +60,7 @@ export class Game {
 
   applySettings() {
     const gfx = GRAPHICS_PRESETS[this.settings.graphics] || GRAPHICS_PRESETS.medium;
+    this.sceneManager.renderer.shadowMap.enabled = this.settings.graphics === 'high';
     this.perf.dynamicResolution = this.settings.dynamicResolution;
     this.perf.setBasePixelRatio(gfx.pixelRatio);
 

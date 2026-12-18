@@ -11,13 +11,13 @@ export class Lighting {
     this.scene.add(this.hemiLight);
 
     // Main directional moon/sky light (follows player for crisp local shadows)
-    this.dirLight = new THREE.DirectionalLight(0x9ec5ff, 1.15);
+    this.dirLight = new THREE.DirectionalLight(0x9ec5ff, 1.25);
     this.dirLight.position.set(45, 75, 35);
-    this.dirLight.castShadow = true;
-    this.dirLight.shadow.mapSize.set(1024, 1024);
+    this.dirLight.castShadow = false;
+    this.dirLight.shadow.mapSize.set(512, 512);
     this.dirLight.shadow.camera.near = 10;
-    this.dirLight.shadow.camera.far = 160;
-    const d = 42;
+    this.dirLight.shadow.camera.far = 140;
+    const d = 36;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
@@ -41,7 +41,7 @@ export class Lighting {
       uCloudDensity: { value: 0.65 }
     };
 
-    const skyGeo = new THREE.SphereGeometry(1250, 24, 16);
+    const skyGeo = new THREE.SphereGeometry(430, 20, 12);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -104,18 +104,11 @@ export class Lighting {
   }
 
   setShadowQuality(quality) {
-    if (quality === 'low') {
+    // Keep shadows off on Low & Medium for 55-60 FPS on integrated GPUs
+    if (quality !== 'high') {
       this.dirLight.castShadow = false;
     } else {
       this.dirLight.castShadow = true;
-      const size = quality === 'high' ? 1536 : 1024;
-      if (this.dirLight.shadow.mapSize.x !== size) {
-        this.dirLight.shadow.mapSize.set(size, size);
-        if (this.dirLight.shadow.map) {
-          this.dirLight.shadow.map.dispose();
-          this.dirLight.shadow.map = null;
-        }
-      }
     }
   }
 
