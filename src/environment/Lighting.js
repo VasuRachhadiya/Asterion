@@ -41,7 +41,7 @@ export class Lighting {
       uCloudDensity: { value: 0.65 }
     };
 
-    const skyGeo = new THREE.SphereGeometry(720, 24, 16);
+    const skyGeo = new THREE.SphereGeometry(1250, 24, 16);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,

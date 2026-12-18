@@ -52,6 +52,10 @@ export class HUD {
             <span class="speed-unit">KM/H</span>
           </div>
           <div class="rpm-bar-bg"><div class="rpm-bar-fill" id="hud-rpm-fill"></div></div>
+          <div class="nitro-row">
+            <span class="nitro-lbl">NITRO [SHIFT]</span>
+            <div class="nitro-bar-bg"><div class="nitro-bar-fill" id="hud-nitro-fill"></div></div>
+          </div>
         </div>
       </div>
 
@@ -61,6 +65,7 @@ export class HUD {
           <button class="touch-btn" data-key="right">▶</button>
         </div>
         <div class="touch-right">
+          <button class="touch-btn" data-key="boost">NITRO</button>
           <button class="touch-btn" data-key="handbrake">DRIFT</button>
           <button class="touch-btn" data-key="brake">BRAKE</button>
           <button class="touch-btn accel" data-key="throttle">GAS</button>
@@ -82,6 +87,7 @@ export class HUD {
     this.$speed = this.el.querySelector('#hud-speed');
     this.$gear = this.el.querySelector('#hud-gear');
     this.$rpmFill = this.el.querySelector('#hud-rpm-fill');
+    this.$nitroFill = this.el.querySelector('#hud-nitro-fill');
     this.$driftTotal = this.el.querySelector('#hud-drift-total');
     this.$driftActive = this.el.querySelector('#hud-drift-active');
 
@@ -145,6 +151,9 @@ export class HUD {
     const rpmPct = Math.min(100, Math.max(8, ((p.rpm - 800) / 7200) * 100));
     this.$rpmFill.style.width = `${rpmPct}%`;
     this.$rpmFill.style.background = rpmPct > 84 ? '#ff2a55' : 'linear-gradient(90deg, #00d2ff, #38bdf8)';
+    if (this.$nitroFill) {
+      this.$nitroFill.style.width = `${Math.round(p.nitro)}%`;
+    }
 
     this.$driftTotal.textContent = p.driftScore.toLocaleString();
     if (p.activeDriftPoints > 0) {

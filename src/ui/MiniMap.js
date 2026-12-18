@@ -1,4 +1,12 @@
-import { MAJOR_ROADS, CANAL_Z, WORLD_HALF_SIZE } from '../city/CityLayout.js';
+import {
+  MAJOR_ROADS_X,
+  MAJOR_ROADS_Z,
+  BRIDGE_ZS,
+  BRIDGE_HALF_SPAN,
+  CENTRAL_PARK,
+  WORLD_HALF_SIZE,
+  getRiverCenterX
+} from '../city/CityLayout.js';
 
 export class MiniMap {
   constructor(container) {
@@ -6,14 +14,14 @@ export class MiniMap {
     this.wrapper.className = 'minimap-box';
 
     this.canvas = document.createElement('canvas');
-    this.canvas.width = 168;
-    this.canvas.height = 168;
+    this.canvas.width = 176;
+    this.canvas.height = 176;
     this.ctx = this.canvas.getContext('2d');
     this.wrapper.appendChild(this.canvas);
 
     const label = document.createElement('div');
     label.className = 'minimap-label';
-    label.textContent = 'CITY MAP [M]';
+    label.textContent = 'NYC METRO MAP [M]';
     this.wrapper.appendChild(label);
 
     container.appendChild(this.wrapper);
@@ -33,34 +41,61 @@ export class MiniMap {
 
     ctx.clearRect(0, 0, w, h);
 
-    // District tinting
-    // Industrial (x < -150)
-    ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
-    ctx.fillRect(0, 0, toMap(-150), h);
-    // Downtown (x >= -150, z < CANAL_Z)
-    ctx.fillStyle = 'rgba(0, 184, 255, 0.14)';
-    ctx.fillRect(toMap(-150), 0, w - toMap(-150), toMap(CANAL_Z));
-    // Residential (x >= -150, z >= CANAL_Z)
-    ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
-    ctx.fillRect(toMap(-150), toMap(CANAL_Z), w - toMap(-150), h - toMap(CANAL_Z));
+    // Base district tinting
+    ctx.fillStyle = 'rgba(0, 184, 255, 0.12)';
+    ctx.fillRect(0, 0, w, h);
 
-    // Canal
-    ctx.fillStyle = '#074666';
-    ctx.fillRect(0, toMap(CANAL_Z) - 2.5, w, 5);
+    // Brooklyn Heights (z > 100)
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+    ctx.fillRect(0, toMap(100), w, h - toMap(100));
+
+    // Central Park
+    ctx.fillStyle = 'rgba(22, 163, 74, 0.35)';
+    ctx.fillRect(
+      toMap(CENTRAL_PARK.minX),
+      toMap(CENTRAL_PARK.minZ),
+      (CENTRAL_PARK.maxX - CENTRAL_PARK.minX) * scale,
+      (CENTRAL_PARK.maxZ - CENTRAL_PARK.minZ) * scale
+    );
+
+    // Curved River
+    ctx.strokeStyle = '#075985';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    for (let z = -WORLD_HALF_SIZE; z <= WORLD_HALF_SIZE; z += 40) {
+      const mx = toMap(getRiverCenterX(z));
+      const mz = toMap(z);
+      if (z === -WORLD_HALF_SIZE) ctx.moveTo(mx, mz);
+      else ctx.lineTo(mx, mz);
+    }
+    ctx.stroke();
 
     // Roads
     ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 2.5;
-    for (const r of MAJOR_ROADS) {
-      const p = toMap(r);
+    ctx.lineWidth = 2;
+    for (const rx of MAJOR_ROADS_X) {
+      const p = toMap(rx);
       ctx.beginPath();
       ctx.moveTo(p, 0);
       ctx.lineTo(p, h);
       ctx.stroke();
-
+    }
+    for (const rz of MAJOR_ROADS_Z) {
+      const p = toMap(rz);
       ctx.beginPath();
       ctx.moveTo(0, p);
       ctx.lineTo(w, p);
+      ctx.stroke();
+    }
+
+    // Highlight Bridges
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    for (const bz of BRIDGE_ZS) {
+      const rx = getRiverCenterX(bz);
+      ctx.beginPath();
+      ctx.moveTo(toMap(rx - BRIDGE_HALF_SPAN), toMap(bz));
+      ctx.lineTo(toMap(rx + BRIDGE_HALF_SPAN), toMap(bz));
       ctx.stroke();
     }
 

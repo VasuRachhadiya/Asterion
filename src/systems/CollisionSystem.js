@@ -1,4 +1,9 @@
-import { WORLD_HALF_SIZE, CANAL_Z, CANAL_HALF_WIDTH, MAJOR_ROADS } from '../city/CityLayout.js';
+import {
+  WORLD_HALF_SIZE,
+  BRIDGE_ZS,
+  getRiverCenterX,
+  getRiverHalfWidth
+} from '../city/CityLayout.js';
 
 export class CollisionSystem {
   constructor() {
@@ -15,24 +20,26 @@ export class CollisionSystem {
     let collided = false;
 
     // 1. World perimeter
-    const limit = WORLD_HALF_SIZE - 8;
+    const limit = WORLD_HALF_SIZE - 10;
     if (p.x < -limit) { p.x = -limit; p.vx = Math.abs(p.vx) * 0.4; collided = true; }
     if (p.x > limit) { p.x = limit; p.vx = -Math.abs(p.vx) * 0.4; collided = true; }
     if (p.z < -limit) { p.z = -limit; p.vz = Math.abs(p.vz) * 0.4; collided = true; }
     if (p.z > limit) { p.z = limit; p.vz = -Math.abs(p.vz) * 0.4; collided = true; }
 
-    // 2. Canal guardrails (only block if NOT on a major road bridge)
-    const onBridgeX = MAJOR_ROADS.some((rx) => Math.abs(p.x - rx) <= 8.2);
-    if (!onBridgeX) {
-      const canalMin = CANAL_Z - CANAL_HALF_WIDTH - 1.5;
-      const canalMax = CANAL_Z + CANAL_HALF_WIDTH + 1.5;
-      if (p.z > canalMin && p.z < canalMax) {
-        if (Math.abs(p.z - canalMin) < Math.abs(p.z - canalMax)) {
-          p.z = canalMin;
-          p.vz = -Math.abs(p.vz) * 0.35;
+    // 2. Curved River guardrails (allow crossing on any of the 3 bridges)
+    const onBridgeZ = BRIDGE_ZS.some((bz) => Math.abs(p.z - bz) <= 9.5);
+    if (!onBridgeZ) {
+      const rx = getRiverCenterX(p.z);
+      const halfW = getRiverHalfWidth() + 2.0;
+      const riverMin = rx - halfW;
+      const riverMax = rx + halfW;
+      if (p.x > riverMin && p.x < riverMax) {
+        if (Math.abs(p.x - riverMin) < Math.abs(p.x - riverMax)) {
+          p.x = riverMin;
+          p.vx = -Math.abs(p.vx) * 0.35;
         } else {
-          p.z = canalMax;
-          p.vz = Math.abs(p.vz) * 0.35;
+          p.x = riverMax;
+          p.vx = Math.abs(p.vx) * 0.35;
         }
         collided = true;
       }

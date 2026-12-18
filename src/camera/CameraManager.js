@@ -8,13 +8,14 @@ export const CAMERA_MODES = [
 ];
 
 const TOUR_WAYPOINTS = [
-  new THREE.Vector3(0, 12, -260),    // Downtown North Avenue
-  new THREE.Vector3(150, 22, -160),  // Downtown Skyscraper Plaza
-  new THREE.Vector3(0, 14, -75),     // Central Canal Bridge & Waterfall
-  new THREE.Vector3(-240, 16, -40),  // Industrial Zone
-  new THREE.Vector3(-180, 12, 180),  // Industrial-Residential Link
-  new THREE.Vector3(150, 15, 220),   // Residential Park & Homes
-  new THREE.Vector3(0, 10, 60)       // Return toward Downtown
+  new THREE.Vector3(0, 18, -320),     // Midtown Skyscrapers
+  new THREE.Vector3(-40, 20, -100),   // Midtown Suspension Bridge
+  new THREE.Vector3(-340, 18, -100),  // West Harbor & Industrial
+  new THREE.Vector3(-320, 16, 300),   // South Industrial
+  new THREE.Vector3(-120, 18, 300),   // South Arch Bridge
+  new THREE.Vector3(240, 18, 300),    // Brooklyn Heights
+  new THREE.Vector3(400, 24, 100),    // Central Park & Waterfall Lake
+  new THREE.Vector3(180, 22, -260)    // Downtown Skyline
 ];
 
 export class CameraManager {
@@ -90,7 +91,7 @@ export class CameraManager {
       const height = 2.45 + speedRatio * 0.35;
       this._tmpPos.set(p.x - sinH * dist, p.y + height, p.z - cosH * dist);
       this._tmpLook.set(p.x + sinH * 8.0, p.y + 1.05, p.z + cosH * 8.0);
-      targetFov = 62 + speedRatio * 14; // High-speed FOV / motion feel
+      targetFov = 62 + speedRatio * 14 + (p.isBoosting ? 8 : 0); // High-speed FOV / motion feel
       smooth = 9;
     } else if (mode === 'hood') {
       this._tmpPos.set(p.x + sinH * 0.75, p.y + 1.12, p.z + cosH * 0.75);

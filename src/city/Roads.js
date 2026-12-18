@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import {
   WORLD_HALF_SIZE,
-  MAJOR_ROADS,
-  MINOR_ROADS_X,
-  MINOR_ROADS_Z,
-  CANAL_Z,
-  CANAL_HALF_WIDTH,
-  BRIDGE_HALF_LENGTH,
-  BRIDGE_MAX_HEIGHT
+  MAJOR_ROADS_X,
+  MAJOR_ROADS_Z,
+  BRIDGE_ZS,
+  BRIDGE_HALF_SPAN,
+  BRIDGE_MAX_HEIGHT,
+  CENTRAL_PARK,
+  getRiverCenterX,
+  getRiverHalfWidth
 } from './CityLayout.js';
 
 export class Roads {
   constructor(scene) {
     this.scene = scene;
     this.group = new THREE.Group();
-    this.group.name = 'RoadsAndWater';
+    this.group.name = 'RoadsRiverAndBridges';
     this.uniforms = {
       uTime: { value: 0 },
       uWetness: { value: 0.85 },
@@ -24,15 +25,17 @@ export class Roads {
     this.roadMaterial = this._createWetRoadMaterial();
     this.basicRoadMaterial = new THREE.MeshLambertMaterial({ color: 0x26282e });
     this.roadMeshes = [];
+    this.waterMaterial = this._createRiverMaterial();
+
     this._build();
     this.scene.add(this.group);
   }
 
   _createWetRoadMaterial() {
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x161920,
+      color: 0x151820,
       roughness: 0.28,
-      metalness: 0.15
+      metalness: 0.16
     });
 
     mat.onBeforeCompile = (shader) => {
@@ -81,22 +84,21 @@ export class Roads {
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-           float puddle = noise2D(vWorldPos.xz * 0.08) * 0.65 + noise2D(vWorldPos.xz * 0.23) * 0.35;
+           float puddle = noise2D(vWorldPos.xz * 0.07) * 0.65 + noise2D(vWorldPos.xz * 0.21) * 0.35;
            float puddleMask = smoothstep(0.45, 0.72, puddle) * uWetness * uEnhanced;
-           roughnessFactor = mix(0.75, 0.06, puddleMask);`
+           roughnessFactor = mix(0.75, 0.05, puddleMask);`
         )
         .replace(
           '#include <dithering_fragment>',
           `if (uEnhanced > 0.5) {
              float ripple = sin(vWorldPos.x * 3.5 + uTime * 4.0) * cos(vWorldPos.z * 3.5 - uTime * 3.2);
-             float pMask = smoothstep(0.48, 0.76, noise2D(vWorldPos.xz * 0.08) * 0.65 + noise2D(vWorldPos.xz * 0.23) * 0.35) * uWetness;
-             // Analytical neon & street-lamp wet reflection streaks
-             vec3 neonCyan = vec3(0.0, 0.75, 1.0);
-             vec3 neonMag = vec3(1.0, 0.12, 0.52);
-             vec3 neonAmber = vec3(1.0, 0.55, 0.12);
-             float bandX = pow(max(0.0, cos(vWorldPos.x * 0.042)), 10.0);
-             float bandZ = pow(max(0.0, cos(vWorldPos.z * 0.042)), 10.0);
-             vec3 refl = (neonCyan * bandX + neonMag * bandZ + neonAmber * 0.25 * bandX * bandZ);
+             float pMask = smoothstep(0.48, 0.76, noise2D(vWorldPos.xz * 0.07) * 0.65 + noise2D(vWorldPos.xz * 0.21) * 0.35) * uWetness;
+             vec3 neonCyan = vec3(0.0, 0.78, 1.0);
+             vec3 neonMag = vec3(1.0, 0.14, 0.54);
+             vec3 neonAmber = vec3(1.0, 0.58, 0.15);
+             float bandX = pow(max(0.0, cos(vWorldPos.x * 0.036)), 10.0);
+             float bandZ = pow(max(0.0, cos(vWorldPos.z * 0.036)), 10.0);
+             vec3 refl = (neonCyan * bandX + neonMag * bandZ + neonAmber * 0.3 * bandX * bandZ);
              gl_FragColor.rgb += refl * pMask * (0.28 + 0.08 * ripple);
            }
            #include <dithering_fragment>`
@@ -105,77 +107,338 @@ export class Roads {
     return mat;
   }
 
+  _createRiverMaterial() {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: this.uniforms.uTime,
+        uEnhanced: this.uniforms.uEnhanced
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vWorldPos;
+        uniform float uTime;
+        uniform float uEnhanced;
+
+        void main() {
+          vec3 deep = vec3(0.015, 0.08, 0.15);
+          vec3 shallow = vec3(0.03, 0.18, 0.28);
+          float wave1 = sin(vWorldPos.z * 0.18 + uTime * 1.6) * cos(vWorldPos.x * 0.22 - uTime * 1.1);
+          float wave2 = sin(vWorldPos.z * 0.45 - uTime * 2.3 + vWorldPos.x * 0.15);
+          float shimmer = smoothstep(0.45, 0.95, (wave1 + wave2) * 0.5 + 0.5);
+
+          vec3 col = mix(deep, shallow, shimmer * 0.55);
+          if (uEnhanced > 0.5) {
+            float neonLine = pow(max(0.0, sin(vWorldPos.z * 0.04)), 8.0);
+            col += vec3(0.0, 0.65, 0.95) * shimmer * 0.32;
+            col += vec3(1.0, 0.15, 0.55) * neonLine * shimmer * 0.22;
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+  }
+
   _build() {
     const size = WORLD_HALF_SIZE * 2;
 
     // Ground base slab
-    const groundGeo = new THREE.PlaneGeometry(size + 200, size + 200);
+    const groundGeo = new THREE.PlaneGeometry(size + 400, size + 400);
     groundGeo.rotateX(-Math.PI / 2);
     const groundMat = new THREE.MeshStandardMaterial({
-      color: 0x0e1118,
-      roughness: 0.9,
+      color: 0x0c1017,
+      roughness: 0.92,
       metalness: 0.05
     });
     const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.position.y = -0.08;
+    ground.position.y = -0.10;
     ground.receiveShadow = true;
     this.group.add(ground);
 
-    // Major Avenues (16m wide)
-    const majorRoadGeoNS = new THREE.PlaneGeometry(16, size);
-    majorRoadGeoNS.rotateX(-Math.PI / 2);
-    for (const x of MAJOR_ROADS) {
-      const m = new THREE.Mesh(majorRoadGeoNS, this.roadMaterial);
+    // N-S Avenues & Ring Highway
+    for (const x of MAJOR_ROADS_X) {
+      const w = Math.abs(x) === 700 ? 22 : 18;
+      const geo = new THREE.PlaneGeometry(w, size);
+      geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, this.roadMaterial);
       m.position.set(x, 0.01, 0);
       m.receiveShadow = true;
       this.group.add(m);
       this.roadMeshes.push(m);
     }
 
-    const majorRoadGeoEW = new THREE.PlaneGeometry(size, 16);
-    majorRoadGeoEW.rotateX(-Math.PI / 2);
-    for (const z of MAJOR_ROADS) {
-      const m = new THREE.Mesh(majorRoadGeoEW, this.roadMaterial);
-      m.position.set(0, 0.012, z);
-      m.receiveShadow = true;
-      this.group.add(m);
-      this.roadMeshes.push(m);
+    // E-W Avenues (split at river so bridges carry traffic over the river!)
+    for (const z of MAJOR_ROADS_Z) {
+      const w = Math.abs(z) === 700 ? 22 : 18;
+      const rx = getRiverCenterX(z);
+      const isBridge = BRIDGE_ZS.includes(z);
+      const gapHalf = isBridge ? BRIDGE_HALF_SPAN - 2 : getRiverHalfWidth() + 4;
+
+      // West segment
+      const westEnd = rx - gapHalf;
+      const westLen = westEnd - (-WORLD_HALF_SIZE);
+      if (westLen > 10) {
+        const geoW = new THREE.PlaneGeometry(westLen, w);
+        geoW.rotateX(-Math.PI / 2);
+        const mW = new THREE.Mesh(geoW, this.roadMaterial);
+        mW.position.set(-WORLD_HALF_SIZE + westLen / 2, 0.012, z);
+        mW.receiveShadow = true;
+        this.group.add(mW);
+        this.roadMeshes.push(mW);
+      }
+
+      // East segment
+      const eastStart = rx + gapHalf;
+      const eastLen = WORLD_HALF_SIZE - eastStart;
+      if (eastLen > 10) {
+        const geoE = new THREE.PlaneGeometry(eastLen, w);
+        geoE.rotateX(-Math.PI / 2);
+        const mE = new THREE.Mesh(geoE, this.roadMaterial);
+        mE.position.set(eastStart + eastLen / 2, 0.012, z);
+        mE.receiveShadow = true;
+        this.group.add(mE);
+        this.roadMeshes.push(mE);
+      }
     }
 
-    // Minor Streets (10m wide)
-    const minorRoadGeoNS = new THREE.PlaneGeometry(10, size);
-    minorRoadGeoNS.rotateX(-Math.PI / 2);
-    for (const x of MINOR_ROADS_X) {
-      const m = new THREE.Mesh(minorRoadGeoNS, this.roadMaterial);
-      m.position.set(x, 0.008, 0);
-      m.receiveShadow = true;
-      this.group.add(m);
-      this.roadMeshes.push(m);
-    }
+    // Curved River Mesh & Seawalls
+    this._buildRiver(size);
 
-    const minorRoadGeoEW = new THREE.PlaneGeometry(size, 10);
-    minorRoadGeoEW.rotateX(-Math.PI / 2);
-    for (const z of MINOR_ROADS_Z) {
-      const m = new THREE.Mesh(minorRoadGeoEW, this.roadMaterial);
-      m.position.set(0, 0.009, z);
-      m.receiveShadow = true;
-      this.group.add(m);
-      this.roadMeshes.push(m);
-    }
+    // 3 Grand Bridges over the River
+    this._buildBridges();
 
-    // Instanced Lane Markings & Crosswalks
-    this._buildMarkings(size);
+    // Central Park (Lush Lawn, Loop Road, Lake & Waterfall)
+    this._buildCentralPark();
 
-    // Recessed Neon Canal + Bridges + Waterfall
-    this._buildCanalAndBridges(size);
+    // Lane Markings & Crosswalks
+    this._buildMarkings();
   }
 
-  _buildMarkings(size) {
-    const dashGeo = new THREE.PlaneGeometry(0.25, 4.0);
+  _buildRiver(size) {
+    const segsZ = 80;
+    const riverHalfW = getRiverHalfWidth();
+    const riverGeo = new THREE.PlaneGeometry(riverHalfW * 2, size + 160, 2, segsZ);
+    riverGeo.rotateX(-Math.PI / 2);
+    const pos = riverGeo.attributes.position;
+
+    for (let i = 0; i < pos.count; i++) {
+      const z = pos.getZ(i);
+      const localX = pos.getX(i);
+      pos.setX(i, getRiverCenterX(z) + localX);
+    }
+    riverGeo.computeVertexNormals();
+
+    const riverMesh = new THREE.Mesh(riverGeo, this.waterMaterial);
+    riverMesh.position.y = -1.8;
+    this.group.add(riverMesh);
+
+    // River seawalls (instanced concrete blocks along both banks)
+    const wallGeo = new THREE.BoxGeometry(2.0, 2.8, 22);
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x222936, roughness: 0.8 });
+    const count = Math.floor((size + 80) / 20) * 2;
+    const wallInst = new THREE.InstancedMesh(wallGeo, wallMat, count);
+    const dummy = new THREE.Object3D();
+    let idx = 0;
+
+    for (let z = -WORLD_HALF_SIZE - 20; z <= WORLD_HALF_SIZE + 20 && idx + 1 < count; z += 20) {
+      const cx = getRiverCenterX(z);
+      const nextCx = getRiverCenterX(z + 20);
+      const angle = Math.atan2(nextCx - cx, 20);
+
+      for (const side of [-1, 1]) {
+        dummy.position.set(cx + side * (riverHalfW + 1), -0.9, z);
+        dummy.rotation.set(0, angle, 0);
+        dummy.updateMatrix();
+        wallInst.setMatrixAt(idx++, dummy.matrix);
+      }
+    }
+    wallInst.count = idx;
+    this.group.add(wallInst);
+  }
+
+  _buildBridges() {
+    const segs = 22;
+    const bridgeW = 20;
+    const stepX = (BRIDGE_HALF_SPAN * 2) / segs;
+
+    const railMat = new THREE.MeshStandardMaterial({
+      color: 0x3b4454,
+      emissive: 0x0088cc,
+      emissiveIntensity: 0.4,
+      metalness: 0.75,
+      roughness: 0.3
+    });
+    const towerMat = new THREE.MeshStandardMaterial({
+      color: 0x2a3342,
+      metalness: 0.8,
+      roughness: 0.25
+    });
+    const cableMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const pierMat = new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.8 });
+
+    BRIDGE_ZS.forEach((bz, bIdx) => {
+      const rx = getRiverCenterX(bz);
+      const deckGeo = new THREE.PlaneGeometry(BRIDGE_HALF_SPAN * 2, bridgeW, segs, 1);
+      deckGeo.rotateX(-Math.PI / 2);
+      const pos = deckGeo.attributes.position;
+
+      for (let i = 0; i < pos.count; i++) {
+        const lx = pos.getX(i);
+        const t = Math.min(1, Math.abs(lx) / BRIDGE_HALF_SPAN);
+        const y = BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * t));
+        pos.setY(i, y + 0.04);
+      }
+      deckGeo.computeVertexNormals();
+
+      const deck = new THREE.Mesh(deckGeo, this.roadMaterial);
+      deck.position.set(rx, 0, bz);
+      deck.receiveShadow = true;
+      this.group.add(deck);
+      this.roadMeshes.push(deck);
+
+      // Guardrails along bridge
+      for (const side of [-1, 1]) {
+        for (let s = 0; s < segs; s++) {
+          const x0 = -BRIDGE_HALF_SPAN + s * stepX;
+          const x1 = x0 + stepX;
+          const y0 = BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * (Math.abs(x0) / BRIDGE_HALF_SPAN)));
+          const y1 = BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * (Math.abs(x1) / BRIDGE_HALF_SPAN)));
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(stepX + 0.1, 0.9, 0.4), railMat);
+          rail.position.set(rx + (x0 + x1) * 0.5, (y0 + y1) * 0.5 + 0.45, bz + side * (bridgeW / 2 - 0.25));
+          this.group.add(rail);
+        }
+      }
+
+      // Bridge Piers in the river
+      for (const px of [-24, 24]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 10, bridgeW + 1), pierMat);
+        pier.position.set(rx + px, 0.5, bz);
+        this.group.add(pier);
+      }
+
+      // Iconic Suspension Towers on the Central Midtown Bridge (z = -100)
+      if (bz === -100) {
+        for (const px of [-24, 24]) {
+          for (const side of [-1, 1]) {
+            const tower = new THREE.Mesh(new THREE.BoxGeometry(2.2, 26, 2.2), towerMat);
+            tower.position.set(rx + px, 13, bz + side * (bridgeW / 2 + 0.5));
+            this.group.add(tower);
+
+            // Glowing beacon at top of suspension tower
+            const beacon = new THREE.Mesh(
+              new THREE.SphereGeometry(0.65, 8, 8),
+              new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+            );
+            beacon.position.set(rx + px, 26.5, bz + side * (bridgeW / 2 + 0.5));
+            this.group.add(beacon);
+
+            // Diagonal stay cables
+            for (const anchorX of [-56, -40, 40, 56]) {
+              const dist = Math.abs(anchorX - px);
+              const cable = new THREE.Mesh(new THREE.BoxGeometry(dist, 0.14, 0.14), cableMat);
+              cable.position.set(rx + (px + anchorX) * 0.5, 14.5, bz + side * (bridgeW / 2 + 0.5));
+              cable.rotation.z = (anchorX > px ? -1 : 1) * 0.48;
+              this.group.add(cable);
+            }
+          }
+          // Crossbeam connecting twin towers
+          const crossbeam = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.0, bridgeW + 2), towerMat);
+          crossbeam.position.set(rx + px, 22, bz);
+          this.group.add(crossbeam);
+        }
+      } else {
+        // Steel Arch ribs on North & South bridges
+        for (const side of [-1, 1]) {
+          const arch = new THREE.Mesh(
+            new THREE.TorusGeometry(28, 0.65, 6, 18, Math.PI),
+            railMat
+          );
+          arch.position.set(rx, 4.0, bz + side * (bridgeW / 2 - 0.5));
+          this.group.add(arch);
+        }
+      }
+    });
+  }
+
+  _buildCentralPark() {
+    const pw = CENTRAL_PARK.maxX - CENTRAL_PARK.minX;
+    const pd = CENTRAL_PARK.maxZ - CENTRAL_PARK.minZ;
+    const cx = (CENTRAL_PARK.minX + CENTRAL_PARK.maxX) * 0.5;
+    const cz = (CENTRAL_PARK.minZ + CENTRAL_PARK.maxZ) * 0.5;
+
+    // Lush park grass lawn
+    const lawn = new THREE.Mesh(
+      new THREE.BoxGeometry(pw, 0.25, pd),
+      new THREE.MeshStandardMaterial({ color: 0x103520, roughness: 0.92 })
+    );
+    lawn.position.set(cx, 0.04, cz);
+    lawn.receiveShadow = true;
+    this.group.add(lawn);
+
+    // Park Perimeter Drive Loop (10m wide drivable loop inside Central Park)
+    const loopMat = this.roadMaterial;
+    const loopTop = new THREE.Mesh(new THREE.PlaneGeometry(pw - 36, 10), loopMat);
+    loopTop.rotation.x = -Math.PI / 2;
+    loopTop.position.set(cx, 0.18, CENTRAL_PARK.minZ + 22);
+    this.group.add(loopTop);
+    this.roadMeshes.push(loopTop);
+
+    const loopBot = new THREE.Mesh(new THREE.PlaneGeometry(pw - 36, 10), loopMat);
+    loopBot.rotation.x = -Math.PI / 2;
+    loopBot.position.set(cx, 0.18, CENTRAL_PARK.maxZ - 22);
+    this.group.add(loopBot);
+    this.roadMeshes.push(loopBot);
+
+    const loopL = new THREE.Mesh(new THREE.PlaneGeometry(10, pd - 36), loopMat);
+    loopL.rotation.x = -Math.PI / 2;
+    loopL.position.set(CENTRAL_PARK.minX + 22, 0.18, cz);
+    this.group.add(loopL);
+    this.roadMeshes.push(loopL);
+
+    const loopR = new THREE.Mesh(new THREE.PlaneGeometry(10, pd - 36), loopMat);
+    loopR.rotation.x = -Math.PI / 2;
+    loopR.position.set(CENTRAL_PARK.maxX - 22, 0.18, cz);
+    this.group.add(loopR);
+    this.roadMeshes.push(loopR);
+
+    // Central Park Illuminated Lake & Waterfall Feature
+    const lake = new THREE.Mesh(
+      new THREE.CircleGeometry(42, 24),
+      this.waterMaterial
+    );
+    lake.rotation.x = -Math.PI / 2;
+    lake.position.set(cx, 0.22, cz);
+    this.group.add(lake);
+
+    // Waterfall Rock & Cascading Neon Water in Park Lake
+    const rock = new THREE.Mesh(
+      new THREE.BoxGeometry(16, 10, 6),
+      new THREE.MeshStandardMaterial({ color: 0x1c2430, roughness: 0.85 })
+    );
+    rock.position.set(cx, 4.5, cz - 34);
+    this.group.add(rock);
+
+    const wfMat = new THREE.MeshBasicMaterial({ color: 0x38d9ff, transparent: true, opacity: 0.8 });
+    for (let i = 0; i < 4; i++) {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 8.5), wfMat);
+      strip.position.set(cx - 4.2 + i * 2.8, 4.2, cz - 30.8);
+      this.group.add(strip);
+      this.waterfallStrips.push({ mesh: strip, phase: i * 1.1 });
+    }
+  }
+
+  _buildMarkings() {
+    const dashGeo = new THREE.PlaneGeometry(0.28, 4.5);
     dashGeo.rotateX(-Math.PI / 2);
     const dashMat = new THREE.MeshBasicMaterial({ color: 0xd9e2ec });
 
-    const crossGeo = new THREE.PlaneGeometry(0.6, 3.2);
+    const crossGeo = new THREE.PlaneGeometry(0.65, 3.6);
     crossGeo.rotateX(-Math.PI / 2);
     const crossMat = new THREE.MeshBasicMaterial({ color: 0xe6edf5 });
 
@@ -183,12 +446,10 @@ export class Roads {
     const crossMatrices = [];
     const dummy = new THREE.Object3D();
 
-    // Dashed center lines along major N-S roads
-    for (const x of MAJOR_ROADS) {
-      for (let z = -WORLD_HALF_SIZE + 12; z < WORLD_HALF_SIZE; z += 12) {
-        // Skip intersections and bridge center
-        if (MAJOR_ROADS.some((rz) => Math.abs(z - rz) < 11)) continue;
-        if (Math.abs(z - CANAL_Z) < BRIDGE_HALF_LENGTH) continue;
+    // Dashed lines along N-S roads
+    for (const x of MAJOR_ROADS_X) {
+      for (let z = -WORLD_HALF_SIZE + 16; z < WORLD_HALF_SIZE - 10; z += 14) {
+        if (MAJOR_ROADS_Z.some((rz) => Math.abs(z - rz) < 13)) continue;
         dummy.position.set(x, 0.025, z);
         dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
@@ -196,10 +457,12 @@ export class Roads {
       }
     }
 
-    // Dashed center lines along major E-W roads
-    for (const z of MAJOR_ROADS) {
-      for (let x = -WORLD_HALF_SIZE + 12; x < WORLD_HALF_SIZE; x += 12) {
-        if (MAJOR_ROADS.some((rx) => Math.abs(x - rx) < 11)) continue;
+    // Dashed lines along E-W roads (skip river)
+    for (const z of MAJOR_ROADS_Z) {
+      const rx = getRiverCenterX(z);
+      for (let x = -WORLD_HALF_SIZE + 16; x < WORLD_HALF_SIZE - 10; x += 14) {
+        if (MAJOR_ROADS_X.some((rx2) => Math.abs(x - rx2) < 13)) continue;
+        if (Math.abs(x - rx) < BRIDGE_HALF_SPAN + 4) continue;
         dummy.position.set(x, 0.025, z);
         dummy.rotation.set(0, Math.PI / 2, 0);
         dummy.updateMatrix();
@@ -208,15 +471,16 @@ export class Roads {
     }
 
     // Crosswalks at major intersections
-    for (const ix of MAJOR_ROADS) {
-      for (const iz of MAJOR_ROADS) {
-        for (let s = -6; s <= 6; s += 2) {
-          dummy.position.set(ix + s, 0.028, iz + 10.2);
+    for (const ix of MAJOR_ROADS_X) {
+      for (const iz of MAJOR_ROADS_Z) {
+        if (Math.abs(ix - getRiverCenterX(iz)) < BRIDGE_HALF_SPAN) continue;
+        for (let s = -7; s <= 7; s += 2.2) {
+          dummy.position.set(ix + s, 0.028, iz + 11.5);
           dummy.rotation.set(0, 0, 0);
           dummy.updateMatrix();
           crossMatrices.push(dummy.matrix.clone());
 
-          dummy.position.set(ix + s, 0.028, iz - 10.2);
+          dummy.position.set(ix + s, 0.028, iz - 11.5);
           dummy.updateMatrix();
           crossMatrices.push(dummy.matrix.clone());
         }
@@ -230,98 +494,6 @@ export class Roads {
     const crossInst = new THREE.InstancedMesh(crossGeo, crossMat, crossMatrices.length);
     crossMatrices.forEach((m, i) => crossInst.setMatrixAt(i, m));
     this.group.add(crossInst);
-  }
-
-  _buildCanalAndBridges(size) {
-    // Canal water surface
-    const waterGeo = new THREE.PlaneGeometry(size + 80, CANAL_HALF_WIDTH * 2);
-    waterGeo.rotateX(-Math.PI / 2);
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x05283a,
-      emissive: 0x031a29,
-      emissiveIntensity: 0.7,
-      roughness: 0.12,
-      metalness: 0.65
-    });
-    const water = new THREE.Mesh(waterGeo, waterMat);
-    water.position.set(0, -1.6, CANAL_Z);
-    this.group.add(water);
-
-    // Canal retaining walls
-    const wallGeo = new THREE.BoxGeometry(size + 80, 2.2, 1.2);
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.8 });
-    for (const side of [-1, 1]) {
-      const wall = new THREE.Mesh(wallGeo, wallMat);
-      wall.position.set(0, -0.9, CANAL_Z + side * CANAL_HALF_WIDTH);
-      this.group.add(wall);
-    }
-
-    // Elevated Bridges at each Major X Road crossing the canal
-    const segs = 16;
-    const bridgeWidth = 17;
-    const stepZ = (BRIDGE_HALF_LENGTH * 2) / segs;
-
-    const railMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4454,
-      emissive: 0x0088cc,
-      emissiveIntensity: 0.35,
-      metalness: 0.7,
-      roughness: 0.3
-    });
-
-    for (const bx of MAJOR_ROADS) {
-      const deckGeo = new THREE.PlaneGeometry(bridgeWidth, BRIDGE_HALF_LENGTH * 2, 1, segs);
-      deckGeo.rotateX(-Math.PI / 2);
-      const pos = deckGeo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        const lz = pos.getZ(i);
-        const t = Math.min(1, Math.abs(lz) / BRIDGE_HALF_LENGTH);
-        const y = BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * t));
-        pos.setY(i, y + 0.03);
-      }
-      deckGeo.computeVertexNormals();
-      const deck = new THREE.Mesh(deckGeo, this.roadMaterial);
-      deck.position.set(bx, 0, CANAL_Z);
-      deck.receiveShadow = true;
-      this.group.add(deck);
-      this.roadMeshes.push(deck);
-
-      // Guardrails along bridge
-      for (const side of [-1, 1]) {
-        for (let s = 0; s < segs; s++) {
-          const z0 = -BRIDGE_HALF_LENGTH + s * stepZ;
-          const z1 = z0 + stepZ;
-          const y0 = BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * (Math.abs(z0) / BRIDGE_HALF_LENGTH)));
-          const y1 = BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * (Math.abs(z1) / BRIDGE_HALF_LENGTH)));
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.85, stepZ + 0.1), railMat);
-          rail.position.set(bx + side * (bridgeWidth / 2 - 0.2), (y0 + y1) * 0.5 + 0.42, CANAL_Z + (z0 + z1) * 0.5);
-          this.group.add(rail);
-        }
-      }
-    }
-
-    // Waterfall feature at (-95, CANAL_Z - 12)
-    const wfGroup = new THREE.Group();
-    wfGroup.position.set(-95, 0, CANAL_Z - CANAL_HALF_WIDTH + 1.5);
-    const rockTower = new THREE.Mesh(
-      new THREE.BoxGeometry(14, 9, 4),
-      new THREE.MeshStandardMaterial({ color: 0x1a202c, roughness: 0.85 })
-    );
-    rockTower.position.set(0, 2.5, -1.5);
-    wfGroup.add(rockTower);
-
-    const wfMat = new THREE.MeshBasicMaterial({
-      color: 0x38d9ff,
-      transparent: true,
-      opacity: 0.78
-    });
-    for (let i = 0; i < 4; i++) {
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 8.2), wfMat);
-      strip.position.set(-4.2 + i * 2.8, 2.6, 0.65);
-      wfGroup.add(strip);
-      this.waterfallStrips.push({ mesh: strip, phase: i * 1.3 });
-    }
-    this.group.add(wfGroup);
   }
 
   setComparisonMode(isBasic) {
@@ -339,7 +511,7 @@ export class Roads {
   update(time) {
     this.uniforms.uTime.value = time;
     for (const s of this.waterfallStrips) {
-      s.mesh.position.y = 2.6 - ((time * 2.8 + s.phase) % 1.2) * 0.6;
+      s.mesh.position.y = 4.2 - ((time * 2.8 + s.phase) % 1.2) * 0.7;
     }
   }
 }

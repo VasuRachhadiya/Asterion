@@ -1,28 +1,66 @@
-export const WORLD_HALF_SIZE = 450; // 900m x 900m
-export const MAJOR_ROADS = [-300, -150, 0, 150, 300];
-export const MINOR_ROADS_X = [-225, -75, 75, 225];
-export const MINOR_ROADS_Z = [-225, 225];
-export const CANAL_Z = -75;
-export const CANAL_HALF_WIDTH = 14;
-export const BRIDGE_HALF_LENGTH = 34; // total 68m ramp + span
-export const BRIDGE_MAX_HEIGHT = 3.2;
+export const WORLD_HALF_SIZE = 800; // 1600m x 1600m open world
 
-export function getDistrictAt(x, z) {
-  if (x < -150) return 'Industrial Zone';
-  if (z < CANAL_Z) return 'Downtown';
-  return 'Residential Zone';
+// Major N-S and E-W Avenues (spaced 200m apart, plus outer ring highway at ±700)
+export const MAJOR_ROADS_X = [-700, -500, -300, 0, 200, 400, 600, 700];
+export const MAJOR_ROADS_Z = [-700, -500, -300, -100, 100, 300, 500, 700];
+
+// Bridge Z-coordinates where E-W avenues cross the grand N-S River
+export const BRIDGE_ZS = [-500, -100, 300];
+export const BRIDGE_HALF_SPAN = 72; // 144m total bridge + approach ramp
+export const BRIDGE_MAX_HEIGHT = 6.5;
+
+// Central Park bounds (Manhattan-style green heart of the city)
+export const CENTRAL_PARK = {
+  minX: 220,
+  maxX: 580,
+  minZ: -80,
+  maxZ: 280
+};
+
+/**
+ * Grand S-curved Hudson/East-style River running North-South.
+ * Returns the X center of the river at a given Z.
+ */
+export function getRiverCenterX(z) {
+  return -155 + Math.sin(z * 0.0038) * 55;
+}
+
+export function getRiverHalfWidth() {
+  return 38; // 76m wide river
 }
 
 /**
- * Returns the drivable surface height at (x, z).
- * On bridges (major X avenues crossing the canal at z = -75), returns smooth cosine ramp up to 3.2m.
+ * Returns the district name at world coordinates (x, z).
+ */
+export function getDistrictAt(x, z) {
+  const rx = getRiverCenterX(z);
+  if (x < rx - getRiverHalfWidth()) {
+    return 'West Harbor & Industrial';
+  }
+  if (
+    x >= CENTRAL_PARK.minX &&
+    x <= CENTRAL_PARK.maxX &&
+    z >= CENTRAL_PARK.minZ &&
+    z <= CENTRAL_PARK.maxZ
+  ) {
+    return 'Central Park';
+  }
+  if (z < 100) {
+    return 'Midtown & Downtown';
+  }
+  return 'Brooklyn Heights';
+}
+
+/**
+ * Returns drivable surface height at (x, z), including elevated suspension/arch bridges over the river.
  */
 export function getGroundHeight(x, z) {
-  const dz = Math.abs(z - CANAL_Z);
-  if (dz < BRIDGE_HALF_LENGTH) {
-    for (let i = 0; i < MAJOR_ROADS.length; i++) {
-      if (Math.abs(x - MAJOR_ROADS[i]) <= 9.5) {
-        const t = dz / BRIDGE_HALF_LENGTH; // 0 at center, 1 at ends
+  const rx = getRiverCenterX(z);
+  const dx = Math.abs(x - rx);
+  if (dx < BRIDGE_HALF_SPAN) {
+    for (let i = 0; i < BRIDGE_ZS.length; i++) {
+      if (Math.abs(z - BRIDGE_ZS[i]) <= 11.0) {
+        const t = dx / BRIDGE_HALF_SPAN; // 0 at center, 1 at ends
         return BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * t));
       }
     }
@@ -31,23 +69,36 @@ export function getGroundHeight(x, z) {
 }
 
 /**
- * Returns true if (x, z) is on a road carriageway (used to prevent spawning buildings/trees on roads).
+ * Returns true if (x, z) is on a road, highway, bridge, river, or Central Park.
  */
-export function isOnRoadOrCanal(x, z, margin = 4.5) {
-  if (Math.abs(z - CANAL_Z) < CANAL_HALF_WIDTH + margin) {
+export function isOnRoadOrWaterOrPark(x, z, margin = 5.0) {
+  // River
+  const rx = getRiverCenterX(z);
+  if (Math.abs(x - rx) < getRiverHalfWidth() + margin + 6) {
     return true;
   }
-  for (const rx of MAJOR_ROADS) {
-    if (Math.abs(x - rx) < 8.5 + margin) return true;
+
+  // Central Park
+  if (
+    x >= CENTRAL_PARK.minX - margin &&
+    x <= CENTRAL_PARK.maxX + margin &&
+    z >= CENTRAL_PARK.minZ - margin &&
+    z <= CENTRAL_PARK.maxZ + margin
+  ) {
+    return true;
   }
-  for (const rz of MAJOR_ROADS) {
-    if (Math.abs(z - rz) < 8.5 + margin) return true;
+
+  // Major N-S roads
+  for (const roadX of MAJOR_ROADS_X) {
+    const hw = Math.abs(roadX) === 700 ? 11.0 : 9.0;
+    if (Math.abs(x - roadX) < hw + margin) return true;
   }
-  for (const rx of MINOR_ROADS_X) {
-    if (Math.abs(x - rx) < 5.2 + margin) return true;
+
+  // Major E-W roads
+  for (const roadZ of MAJOR_ROADS_Z) {
+    const hw = Math.abs(roadZ) === 700 ? 11.0 : 9.0;
+    if (Math.abs(z - roadZ) < hw + margin) return true;
   }
-  for (const rz of MINOR_ROADS_Z) {
-    if (Math.abs(z - rz) < 5.2 + margin) return true;
-  }
+
   return false;
 }

@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import {
-  WORLD_HALF_SIZE,
-  MAJOR_ROADS,
-  MINOR_ROADS_X,
-  MINOR_ROADS_Z,
-  CANAL_Z,
-  CANAL_HALF_WIDTH,
+  MAJOR_ROADS_X,
+  MAJOR_ROADS_Z,
+  BRIDGE_HALF_SPAN,
+  CENTRAL_PARK,
+  getRiverCenterX,
   getDistrictAt,
-  isOnRoadOrCanal
+  isOnRoadOrWaterOrPark
 } from './CityLayout.js';
 
 function createWindowTexture(style) {
@@ -16,8 +15,7 @@ function createWindowTexture(style) {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
-  // Base wall color
-  ctx.fillStyle = style === 'industrial' ? '#1c2026' : style === 'residential' ? '#242934' : '#101520';
+  ctx.fillStyle = style === 'industrial' ? '#1c2026' : style === 'residential' ? '#242934' : '#0f1420';
   ctx.fillRect(0, 0, 128, 256);
 
   const cols = style === 'industrial' ? 4 : 8;
@@ -27,10 +25,10 @@ function createWindowTexture(style) {
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const lit = Math.random() > (style === 'industrial' ? 0.68 : 0.42);
+      const lit = Math.random() > (style === 'industrial' ? 0.68 : 0.40);
       if (lit) {
         if (style === 'downtown') {
-          ctx.fillStyle = Math.random() > 0.25 ? '#7fe8ff' : '#ff70c8';
+          ctx.fillStyle = Math.random() > 0.24 ? '#7fe8ff' : '#ff70c8';
         } else if (style === 'industrial') {
           ctx.fillStyle = '#ffaa44';
         } else {
@@ -63,68 +61,57 @@ export class Buildings {
 
     this.neonMeshes = [];
     this.lampHeadMat = new THREE.MeshBasicMaterial({ color: 0xfff0cc });
-    this.enhancedMaterials = [];
 
     this._buildCityBlocks();
-    this._buildStreetLamps();
-    this._buildTreesAndParks();
-    this._buildStreetSigns();
+    this._buildStreetLampsAndSignals();
+    this._buildTreesAndParkFoliage();
 
     this.scene.add(this.group);
   }
 
   _buildCityBlocks() {
-    // 12 reusable building module definitions (4 per district)
+    // 12 reusable building modules (4 Downtown/Midtown, 4 Industrial, 4 Brooklyn/Residential)
     const moduleDefs = [
-      // Downtown (0..3)
-      { id: 0, district: 'Downtown', w: 22, h: 64, d: 22, matType: 'downtown', neon: 0x00e5ff },
-      { id: 1, district: 'Downtown', w: 26, h: 48, d: 20, matType: 'downtown', neon: 0xff2a85 },
-      { id: 2, district: 'Downtown', w: 18, h: 82, d: 18, matType: 'downtown', neon: 0x38bdf8 },
-      { id: 3, district: 'Downtown', w: 28, h: 32, d: 26, matType: 'downtown', neon: 0xa855f7 },
-      // Industrial Zone (4..7)
-      { id: 4, district: 'Industrial Zone', w: 34, h: 14, d: 24, matType: 'industrial', neon: 0xff9500 },
-      { id: 5, district: 'Industrial Zone', w: 26, h: 22, d: 26, matType: 'industrial', neon: 0xffb703 },
-      { id: 6, district: 'Industrial Zone', w: 30, h: 11, d: 18, matType: 'industrial', neon: 0xf97316 },
-      { id: 7, district: 'Industrial Zone', w: 20, h: 28, d: 20, matType: 'industrial', neon: 0xef4444 },
-      // Residential Zone (8..11)
-      { id: 8, district: 'Residential Zone', w: 16, h: 16, d: 16, matType: 'residential', neon: 0x22d3ee },
-      { id: 9, district: 'Residential Zone', w: 22, h: 24, d: 18, matType: 'residential', neon: 0x34d399 },
-      { id: 10, district: 'Residential Zone', w: 14, h: 10, d: 14, matType: 'residential', neon: 0xfbbf24 },
-      { id: 11, district: 'Residential Zone', w: 20, h: 12, d: 15, matType: 'residential', neon: 0xf472b6 }
+      // Midtown & Downtown (0..3)
+      { id: 0, w: 28, h: 86, d: 28, matType: 'downtown', neon: 0x00e5ff },
+      { id: 1, w: 32, h: 64, d: 24, matType: 'downtown', neon: 0xff2a85 },
+      { id: 2, w: 22, h: 118, d: 22, matType: 'downtown', neon: 0x38bdf8 },
+      { id: 3, w: 34, h: 42, d: 30, matType: 'downtown', neon: 0xa855f7 },
+      // West Harbor & Industrial (4..7)
+      { id: 4, w: 38, h: 15, d: 26, matType: 'industrial', neon: 0xff9500 },
+      { id: 5, w: 28, h: 24, d: 28, matType: 'industrial', neon: 0xffb703 },
+      { id: 6, w: 34, h: 12, d: 20, matType: 'industrial', neon: 0xf97316 },
+      { id: 7, w: 22, h: 32, d: 22, matType: 'industrial', neon: 0xef4444 },
+      // Brooklyn Heights Residential (8..11)
+      { id: 8, w: 20, h: 18, d: 20, matType: 'residential', neon: 0x22d3ee },
+      { id: 9, w: 26, h: 28, d: 22, matType: 'residential', neon: 0x34d399 },
+      { id: 10, w: 16, h: 12, d: 16, matType: 'residential', neon: 0xfbbf24 },
+      { id: 11, w: 24, h: 15, d: 18, matType: 'residential', neon: 0xf472b6 }
     ];
 
     const buckets = moduleDefs.map(() => []);
     const neonPlacements = [];
     const sidewalkPlacements = [];
 
-    //Deterministic pseudo-random helper
-    let seed = 1337;
+    let seed = 4242;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
 
-    // Place buildings in block cells between roads
-    for (let x = -410; x <= 410; x += 48) {
-      for (let z = -410; z <= 410; z += 48) {
-        if (isOnRoadOrCanal(x, z, 15)) continue;
+    for (let x = -660; x <= 660; x += 56) {
+      for (let z = -660; z <= 660; z += 56) {
+        if (isOnRoadOrWaterOrPark(x, z, 20)) continue;
 
         const district = getDistrictAt(x, z);
-        // Leave a green park in Residential Zone around (112, 185) and (185, 260)
-        if (district === 'Residential Zone' && x > 60 && x < 240 && z > 150 && z < 300 && rand() > 0.55) {
-          sidewalkPlacements.push({ x, z, w: 36, d: 36, isPark: true });
-          continue;
-        }
-
-        // Leave a parking / loading yard in Industrial Zone
-        if (district === 'Industrial Zone' && rand() > 0.72) {
-          sidewalkPlacements.push({ x, z, w: 38, d: 38, isPark: false });
+        if (district === 'West Harbor & Industrial' && rand() > 0.72) {
+          sidewalkPlacements.push({ x, z, w: 42, d: 42 });
           continue;
         }
 
         let candidates;
-        if (district === 'Downtown') candidates = [0, 1, 2, 3];
-        else if (district === 'Industrial Zone') candidates = [4, 5, 6, 7];
+        if (district === 'Midtown & Downtown') candidates = [0, 1, 2, 3];
+        else if (district === 'West Harbor & Industrial') candidates = [4, 5, 6, 7];
         else candidates = [8, 9, 10, 11];
 
         const modIdx = candidates[Math.floor(rand() * candidates.length)];
@@ -133,18 +120,16 @@ export class Buildings {
         const hScale = 0.85 + rand() * 0.45;
 
         buckets[modIdx].push({ x, z, rotY, hScale });
-        sidewalkPlacements.push({ x, z, w: def.w + 8, d: def.d + 8, isPark: false });
+        sidewalkPlacements.push({ x, z, w: def.w + 10, d: def.d + 10 });
 
-        // Register AABB collider
         const hw = (rotY % Math.PI === 0 ? def.w : def.d) * 0.5;
         const hd = (rotY % Math.PI === 0 ? def.d : def.w) * 0.5;
         this.collisionSystem.addStaticBox(x - hw, x + hw, z - hd, z + hd);
 
-        // Neon shop sign on lower facade
         if (rand() > 0.25) {
           neonPlacements.push({
             x,
-            y: Math.min(7.5, def.h * hScale * 0.35),
+            y: Math.min(8.5, def.h * hScale * 0.35),
             z,
             w: def.w * 0.55,
             d: def.d,
@@ -155,15 +140,14 @@ export class Buildings {
       }
     }
 
-    // Create InstancedMesh per building module (only 12 draw calls for ALL buildings!)
     const mats = {
       downtown: new THREE.MeshStandardMaterial({
         map: this.downtownTex,
         emissiveMap: this.downtownTex,
         emissive: 0xffffff,
-        emissiveIntensity: 0.75,
-        roughness: 0.35,
-        metalness: 0.45
+        emissiveIntensity: 0.78,
+        roughness: 0.32,
+        metalness: 0.48
       }),
       industrial: new THREE.MeshStandardMaterial({
         map: this.industrialTex,
@@ -177,7 +161,7 @@ export class Buildings {
         map: this.residentialTex,
         emissiveMap: this.residentialTex,
         emissive: 0xffe8c2,
-        emissiveIntensity: 0.55,
+        emissiveIntensity: 0.58,
         roughness: 0.65,
         metalness: 0.1
       })
@@ -204,16 +188,12 @@ export class Buildings {
       this.group.add(inst);
     });
 
-    // Sidewalk & Park Base Pads (2 instanced meshes)
-    const swList = sidewalkPlacements.filter((s) => !s.isPark);
-    const parkList = sidewalkPlacements.filter((s) => s.isPark);
-
-    if (swList.length > 0) {
+    if (sidewalkPlacements.length > 0) {
       const swGeo = new THREE.BoxGeometry(1, 0.22, 1);
       const swMat = new THREE.MeshStandardMaterial({ color: 0x222733, roughness: 0.85 });
-      const swInst = new THREE.InstancedMesh(swGeo, swMat, swList.length);
+      const swInst = new THREE.InstancedMesh(swGeo, swMat, sidewalkPlacements.length);
       swInst.receiveShadow = true;
-      swList.forEach((s, i) => {
+      sidewalkPlacements.forEach((s, i) => {
         dummy.position.set(s.x, 0.05, s.z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(s.w, 1, s.d);
@@ -223,30 +203,14 @@ export class Buildings {
       this.group.add(swInst);
     }
 
-    if (parkList.length > 0) {
-      const pkGeo = new THREE.BoxGeometry(1, 0.24, 1);
-      const pkMat = new THREE.MeshStandardMaterial({ color: 0x133822, roughness: 0.9 });
-      const pkInst = new THREE.InstancedMesh(pkGeo, pkMat, parkList.length);
-      pkInst.receiveShadow = true;
-      parkList.forEach((s, i) => {
-        dummy.position.set(s.x, 0.06, s.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(s.w, 1, s.d);
-        dummy.updateMatrix();
-        pkInst.setMatrixAt(i, dummy.matrix);
-      });
-      this.group.add(pkInst);
-    }
-
-    // Neon Shop Signs (1 InstancedMesh with per-instance color!)
     if (neonPlacements.length > 0) {
-      const neonGeo = new THREE.BoxGeometry(1, 1.4, 0.25);
+      const neonGeo = new THREE.BoxGeometry(1, 1.5, 0.28);
       const neonMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
       const neonInst = new THREE.InstancedMesh(neonGeo, neonMat, neonPlacements.length);
       const col = new THREE.Color();
 
       neonPlacements.forEach((n, i) => {
-        const offset = n.d * 0.5 + 0.2;
+        const offset = n.d * 0.5 + 0.22;
         const ox = Math.sin(n.rotY) * offset;
         const oz = Math.cos(n.rotY) * offset;
         dummy.position.set(n.x + ox, n.y, n.z + oz);
@@ -263,23 +227,22 @@ export class Buildings {
     }
   }
 
-  _buildStreetLamps() {
+  _buildStreetLampsAndSignals() {
     const positions = [];
-    for (const rx of MAJOR_ROADS) {
-      for (let z = -390; z <= 390; z += 45) {
-        if (MAJOR_ROADS.some((rz) => Math.abs(z - rz) < 15)) continue;
-        if (Math.abs(z - CANAL_Z) < 35) continue;
-        positions.push({ x: rx + 9.2, z, rotY: Math.PI });
-        positions.push({ x: rx - 9.2, z, rotY: 0 });
+    for (const rx of MAJOR_ROADS_X) {
+      for (let z = -680; z <= 680; z += 55) {
+        if (MAJOR_ROADS_Z.some((rz) => Math.abs(z - rz) < 16)) continue;
+        positions.push({ x: rx + 10.2, z, rotY: Math.PI });
+        positions.push({ x: rx - 10.2, z, rotY: 0 });
       }
     }
 
-    const poleGeo = new THREE.CylinderGeometry(0.10, 0.14, 6.2, 6);
-    poleGeo.translate(0, 3.1, 0);
+    const poleGeo = new THREE.CylinderGeometry(0.11, 0.15, 6.5, 6);
+    poleGeo.translate(0, 3.25, 0);
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x323946, metalness: 0.7, roughness: 0.4 });
     const poleInst = new THREE.InstancedMesh(poleGeo, poleMat, positions.length);
 
-    const headGeo = new THREE.BoxGeometry(0.9, 0.18, 0.35);
+    const headGeo = new THREE.BoxGeometry(1.0, 0.2, 0.38);
     const headInst = new THREE.InstancedMesh(headGeo, this.lampHeadMat, positions.length);
 
     const dummy = new THREE.Object3D();
@@ -290,39 +253,82 @@ export class Buildings {
       dummy.updateMatrix();
       poleInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(p.x + (p.rotY === 0 ? 0.5 : -0.5), 6.2, p.z);
+      dummy.position.set(p.x + (p.rotY === 0 ? 0.55 : -0.55), 6.5, p.z);
       dummy.updateMatrix();
       headInst.setMatrixAt(i, dummy.matrix);
     });
 
     this.group.add(poleInst);
     this.group.add(headInst);
+
+    // Intersection Traffic Signals
+    const sigPos = [];
+    for (const ix of MAJOR_ROADS_X) {
+      for (const iz of MAJOR_ROADS_Z) {
+        if (Math.abs(ix - getRiverCenterX(iz)) < BRIDGE_HALF_SPAN) continue;
+        sigPos.push({ x: ix + 10.5, z: iz + 10.5 });
+      }
+    }
+
+    const sigPostGeo = new THREE.CylinderGeometry(0.10, 0.12, 4.6, 6);
+    sigPostGeo.translate(0, 2.3, 0);
+    const sigPostInst = new THREE.InstancedMesh(sigPostGeo, poleMat, sigPos.length);
+
+    const sigLightGeo = new THREE.BoxGeometry(0.45, 1.1, 0.45);
+    const sigLightMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    const sigLightInst = new THREE.InstancedMesh(sigLightGeo, sigLightMat, sigPos.length);
+
+    sigPos.forEach((s, i) => {
+      dummy.position.set(s.x, 0, s.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      sigPostInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(s.x, 4.6, s.z);
+      dummy.updateMatrix();
+      sigLightInst.setMatrixAt(i, dummy.matrix);
+    });
+    this.group.add(sigPostInst);
+    this.group.add(sigLightInst);
   }
 
-  _buildTreesAndParks() {
+  _buildTreesAndParkFoliage() {
     const treePositions = [];
-    for (let x = -130; x <= 410; x += 32) {
-      for (let z = -30; z <= 410; z += 32) {
-        if (isOnRoadOrCanal(x, z, 10)) continue;
-        // More trees in Residential Zone
-        if (z > CANAL_Z + 20 || Math.abs(x) < 140) {
-          if ((Math.abs(x * 7 + z * 13) % 10) < 4) {
-            treePositions.push({ x, z, scale: 0.8 + ((Math.abs(x + z) % 5) * 0.12) });
-          }
+    const parkCx = (CENTRAL_PARK.minX + CENTRAL_PARK.maxX) * 0.5;
+    const parkCz = (CENTRAL_PARK.minZ + CENTRAL_PARK.maxZ) * 0.5;
+
+    // Dense trees inside Central Park (avoiding loop road & central lake)
+    for (let x = CENTRAL_PARK.minX + 36; x <= CENTRAL_PARK.maxX - 36; x += 22) {
+      for (let z = CENTRAL_PARK.minZ + 36; z <= CENTRAL_PARK.maxZ - 36; z += 22) {
+        const distLake = Math.hypot(x - parkCx, z - parkCz);
+        if (distLake < 52) continue;
+        if ((Math.abs(x * 3 + z * 5) % 7) < 4) {
+          treePositions.push({ x, z, scale: 0.9 + ((Math.abs(x + z) % 5) * 0.14) });
+        }
+      }
+    }
+
+    // Street trees in Brooklyn Heights
+    for (let x = 20; x <= 680; x += 48) {
+      for (let z = 320; z <= 680; z += 48) {
+        if (isOnRoadOrWaterOrPark(x, z, 14)) continue;
+        if ((Math.abs(x + z) % 3) === 0) {
+          treePositions.push({ x, z, scale: 0.95 });
         }
       }
     }
 
     if (treePositions.length === 0) return;
 
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.32, 2.4, 6);
-    trunkGeo.translate(0, 1.2, 0);
+    const trunkGeo = new THREE.CylinderGeometry(0.24, 0.34, 2.6, 6);
+    trunkGeo.translate(0, 1.3, 0);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.9 });
     const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treePositions.length);
 
-    const crownGeo = new THREE.ConeGeometry(1.9, 4.4, 7);
-    crownGeo.translate(0, 4.1, 0);
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0x184d2b, roughness: 0.85 });
+    const crownGeo = new THREE.ConeGeometry(2.1, 4.8, 7);
+    crownGeo.translate(0, 4.4, 0);
+    const crownMat = new THREE.MeshStandardMaterial({ color: 0x165b33, roughness: 0.85 });
     const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treePositions.length);
 
     const dummy = new THREE.Object3D();
@@ -337,39 +343,6 @@ export class Buildings {
 
     this.group.add(trunkInst);
     this.group.add(crownInst);
-  }
-
-  _buildStreetSigns() {
-    const signPositions = [];
-    for (const rx of MAJOR_ROADS) {
-      for (const rz of MAJOR_ROADS) {
-        signPositions.push({ x: rx + 9.5, z: rz + 9.5 });
-      }
-    }
-    const postGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6);
-    postGeo.translate(0, 1.4, 0);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x8b95a5, metalness: 0.8 });
-    const postInst = new THREE.InstancedMesh(postGeo, postMat, signPositions.length);
-
-    const boardGeo = new THREE.BoxGeometry(0.65, 0.65, 0.06);
-    const boardMat = new THREE.MeshBasicMaterial({ color: 0x00d8ff });
-    const boardInst = new THREE.InstancedMesh(boardGeo, boardMat, signPositions.length);
-
-    const dummy = new THREE.Object3D();
-    signPositions.forEach((s, i) => {
-      dummy.position.set(s.x, 0, s.z);
-      dummy.rotation.set(0, Math.PI / 4, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      postInst.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(s.x, 2.7, s.z);
-      dummy.updateMatrix();
-      boardInst.setMatrixAt(i, dummy.matrix);
-    });
-
-    this.group.add(postInst);
-    this.group.add(boardInst);
   }
 
   setComparisonMode(isBasic) {

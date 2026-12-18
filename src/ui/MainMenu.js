@@ -185,6 +185,7 @@ export class MainMenu {
           <div><span>A / Arrow Left</span><strong>Steer Left</strong></div>
           <div><span>D / Arrow Right</span><strong>Steer Right</strong></div>
           <div><span>Space</span><strong>Handbrake / Drift</strong></div>
+          <div><span>Shift / N</span><strong>Nitrous Boost</strong></div>
           <div><span>C</span><strong>Cycle Camera (4 Views)</strong></div>
           <div><span>R</span><strong>Reset Vehicle</strong></div>
           <div><span>M</span><strong>Toggle Mini-Map</strong></div>

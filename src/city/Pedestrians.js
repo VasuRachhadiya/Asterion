@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAJOR_ROADS, CANAL_Z, BRIDGE_HALF_LENGTH, getGroundHeight } from './CityLayout.js';
+import { MAJOR_ROADS_X, getGroundHeight } from './CityLayout.js';
 
 const SHIRT_COLORS = [0x0ea5e9, 0xf43f5e, 0xeab308, 0xa855f7, 0x22c55e, 0xe2e8f0];
 
@@ -47,9 +47,9 @@ export class Pedestrians {
       legR.position.set(0.09, 0.68, 0);
       pGroup.add(legR);
 
-      const roadX = MAJOR_ROADS[i % MAJOR_ROADS.length];
-      const side = i % 2 === 0 ? 10.0 : -10.0;
-      const z = -320 + ((i * 37) % 640);
+      const roadX = MAJOR_ROADS_X[i % MAJOR_ROADS_X.length];
+      const side = i % 2 === 0 ? 11.2 : -11.2;
+      const z = -620 + ((i * 59) % 1240);
       const dir = i % 3 === 0 ? -1 : 1;
 
       pGroup.position.set(roadX + side, 0, z);
@@ -84,20 +84,14 @@ export class Pedestrians {
 
     for (let i = 0; i < this.activeCount; i++) {
       const p = this.people[i];
-      // Pause if player car is very close
       const distSq = (p.x - px) ** 2 + (p.z - pz) ** 2;
       let moveSpeed = p.speed;
-      if (distSq < 25) {
+      if (distSq < 28) {
         moveSpeed = 0;
       }
 
       p.z += p.dir * moveSpeed * dt;
-      // Keep out of canal unless on bridge sidewalk
-      if (Math.abs(p.z - CANAL_Z) < BRIDGE_HALF_LENGTH + 2) {
-        p.dir *= -1;
-        p.z += p.dir * 2.5;
-      }
-      if (p.z > 360 || p.z < -360) {
+      if (p.z > 660 || p.z < -660) {
         p.dir *= -1;
       }
 

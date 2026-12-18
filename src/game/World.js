@@ -7,14 +7,14 @@ import { getCarSpec } from '../vehicles/CarSpecs.js';
 import { getGroundHeight } from '../city/CityLayout.js';
 
 const TIME_TRIAL_POINTS = [
-  { x: 0, z: -150 },
-  { x: 150, z: -150 },
-  { x: 150, z: 0 },
-  { x: 150, z: 150 },
-  { x: 0, z: 150 },
-  { x: -150, z: 150 },
-  { x: -150, z: 0 },
-  { x: -150, z: -150 }
+  { x: 0, z: -100 },
+  { x: -300, z: -100 },  // Across Midtown Suspension Bridge into West Harbor
+  { x: -300, z: 300 },   // Industrial South
+  { x: 0, z: 300 },      // Across South Arch Bridge into Brooklyn
+  { x: 400, z: 300 },    // Brooklyn Heights
+  { x: 600, z: 100 },    // East Riverfront / Park Edge
+  { x: 400, z: -300 },   // Midtown East
+  { x: 0, z: -300 }      // Midtown Core
 ];
 
 export class World {
@@ -49,7 +49,7 @@ export class World {
           z: this.playerCar.physics.z,
           heading: this.playerCar.physics.heading
         }
-      : { x: 0, z: -190, heading: 0 };
+      : { x: 0, z: -100, heading: -Math.PI / 2 };
 
     if (this.playerCar) {
       this.scene.remove(this.playerCar.mesh);
@@ -64,7 +64,7 @@ export class World {
   }
 
   resetPlayerCar() {
-    this.playerCar.physics.reset(0, -190, 0);
+    this.playerCar.physics.reset(0, -100, -Math.PI / 2);
     this.playerCar.syncVisuals();
   }
 
