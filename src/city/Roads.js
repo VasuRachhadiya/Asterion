@@ -262,27 +262,43 @@ export class Roads {
     this.group.add(wallInst);
   }
 
+  _createCable(p1, p2, radius, mat) {
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const len = dir.length();
+    const geo = new THREE.CylinderGeometry(radius, radius, len, 6);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(p1).addScaledVector(dir, 0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    return mesh;
+  }
+
   _buildBridges() {
-    const segs = 22;
-    const bridgeW = 20;
+    const segs = 28;
+    const bridgeW = 18; // Exact match to E-W avenue width
     const stepX = (BRIDGE_HALF_SPAN * 2) / segs;
 
     const railMat = new THREE.MeshStandardMaterial({
       color: 0x3b4454,
       emissive: 0x0088cc,
-      emissiveIntensity: 0.4,
-      metalness: 0.75,
-      roughness: 0.3
+      emissiveIntensity: 0.45,
+      metalness: 0.78,
+      roughness: 0.28
     });
     const towerMat = new THREE.MeshStandardMaterial({
       color: 0x2a3342,
-      metalness: 0.8,
+      metalness: 0.82,
       roughness: 0.25
     });
-    const cableMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const cableMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
     const pierMat = new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.8 });
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    BRIDGE_ZS.forEach((bz, bIdx) => {
+    const deckY = (lx) => {
+      const t = Math.min(1, Math.abs(lx) / BRIDGE_HALF_SPAN);
+      return 0.012 + BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * t));
+    };
+
+    BRIDGE_ZS.forEach((bz) => {
       const rx = getRiverCenterX(bz);
       const deckGeo = new THREE.PlaneGeometry(BRIDGE_HALF_SPAN * 2, bridgeW, segs, 1);
       deckGeo.rotateX(-Math.PI / 2);
@@ -290,9 +306,7 @@ export class Roads {
 
       for (let i = 0; i < pos.count; i++) {
         const lx = pos.getX(i);
-        const t = Math.min(1, Math.abs(lx) / BRIDGE_HALF_SPAN);
-        const y = BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * t));
-        pos.setY(i, y + 0.04);
+        pos.setY(i, deckY(lx));
       }
       deckGeo.computeVertexNormals();
 
@@ -302,64 +316,84 @@ export class Roads {
       this.group.add(deck);
       this.roadMeshes.push(deck);
 
-      // Guardrails along bridge
-      for (const side of [-1, 1]) {
-        for (let s = 0; s < segs; s++) {
-          const x0 = -BRIDGE_HALF_SPAN + s * stepX;
-          const x1 = x0 + stepX;
-          const y0 = BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * (Math.abs(x0) / BRIDGE_HALF_SPAN)));
-          const y1 = BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * (Math.abs(x1) / BRIDGE_HALF_SPAN)));
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(stepX + 0.1, 0.9, 0.4), railMat);
-          rail.position.set(rx + (x0 + x1) * 0.5, (y0 + y1) * 0.5 + 0.45, bz + side * (bridgeW / 2 - 0.25));
+      // Structural underside slab & approach curbs so bridge looks solid from every angle
+      for (let s = 0; s < segs; s++) {
+        const x0 = -BRIDGE_HALF_SPAN + s * stepX;
+        const x1 = x0 + stepX;
+        const y0 = deckY(x0);
+        const y1 = deckY(x1);
+        const midX = (x0 + x1) * 0.5;
+        const midY = (y0 + y1) * 0.5;
+        const slope = Math.atan2(y1 - y0, stepX);
+        const segLen = Math.hypot(stepX, y1 - y0) + 0.08;
+
+        // Concrete deck thickness underneath
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.75, bridgeW + 0.4), pierMat);
+        slab.position.set(rx + midX, midY - 0.39, bz);
+        slab.rotation.z = slope;
+        this.group.add(slab);
+
+        // Guardrails along both sides
+        for (const side of [-1, 1]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.85, 0.38), railMat);
+          rail.position.set(rx + midX, midY + 0.42, bz + side * (bridgeW / 2 + 0.05));
+          rail.rotation.z = slope;
           this.group.add(rail);
+        }
+
+        // Centerline dashed markings following the bridge slope
+        if (s % 2 === 0) {
+          const dash = new THREE.Mesh(new THREE.BoxGeometry(stepX * 0.65, 0.03, 0.28), dashMat);
+          dash.position.set(rx + midX, midY + 0.025, bz);
+          dash.rotation.z = slope;
+          this.group.add(dash);
         }
       }
 
       // Bridge Piers in the river
       for (const px of [-24, 24]) {
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 10, bridgeW + 1), pierMat);
-        pier.position.set(rx + px, 0.5, bz);
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(3.4, 10, bridgeW + 1.4), pierMat);
+        pier.position.set(rx + px, 0.4, bz);
         this.group.add(pier);
       }
 
-      // Iconic Suspension Towers on the Central Midtown Bridge (z = -100)
+      // Iconic Suspension Towers & Exact Point-to-Point Cables on Midtown Bridge (z = -100)
       if (bz === -100) {
         for (const px of [-24, 24]) {
+          const towerTopY = 26.5;
           for (const side of [-1, 1]) {
-            const tower = new THREE.Mesh(new THREE.BoxGeometry(2.2, 26, 2.2), towerMat);
-            tower.position.set(rx + px, 13, bz + side * (bridgeW / 2 + 0.5));
+            const zEdge = bz + side * (bridgeW / 2 + 0.4);
+            const tower = new THREE.Mesh(new THREE.BoxGeometry(2.2, 28, 2.2), towerMat);
+            tower.position.set(rx + px, 12.5, zEdge);
             this.group.add(tower);
 
-            // Glowing beacon at top of suspension tower
             const beacon = new THREE.Mesh(
               new THREE.SphereGeometry(0.65, 8, 8),
               new THREE.MeshBasicMaterial({ color: 0x00e5ff })
             );
-            beacon.position.set(rx + px, 26.5, bz + side * (bridgeW / 2 + 0.5));
+            beacon.position.set(rx + px, towerTopY + 0.5, zEdge);
             this.group.add(beacon);
 
-            // Diagonal stay cables
-            for (const anchorX of [-56, -40, 40, 56]) {
-              const dist = Math.abs(anchorX - px);
-              const cable = new THREE.Mesh(new THREE.BoxGeometry(dist, 0.14, 0.14), cableMat);
-              cable.position.set(rx + (px + anchorX) * 0.5, 14.5, bz + side * (bridgeW / 2 + 0.5));
-              cable.rotation.z = (anchorX > px ? -1 : 1) * 0.48;
-              this.group.add(cable);
+            const topPt = new THREE.Vector3(rx + px, towerTopY - 0.8, zEdge);
+            for (const anchorX of [-62, -46, -34, -12, 0, 12, 34, 46, 62]) {
+              const distFromTower = Math.abs(anchorX - px);
+              if (distFromTower < 6 || distFromTower > 42) continue;
+              const anchorPt = new THREE.Vector3(rx + anchorX, deckY(anchorX) + 0.35, zEdge);
+              this.group.add(this._createCable(topPt, anchorPt, 0.08, cableMat));
             }
           }
-          // Crossbeam connecting twin towers
-          const crossbeam = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.0, bridgeW + 2), towerMat);
+          const crossbeam = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.0, bridgeW + 2.4), towerMat);
           crossbeam.position.set(rx + px, 22, bz);
           this.group.add(crossbeam);
         }
       } else {
-        // Steel Arch ribs on North & South bridges
+        // Steel Arch ribs anchored cleanly onto bridge deck
         for (const side of [-1, 1]) {
           const arch = new THREE.Mesh(
-            new THREE.TorusGeometry(28, 0.65, 6, 18, Math.PI),
+            new THREE.TorusGeometry(28, 0.65, 6, 20, Math.PI),
             railMat
           );
-          arch.position.set(rx, 4.0, bz + side * (bridgeW / 2 - 0.5));
+          arch.position.set(rx, deckY(28) - 0.2, bz + side * (bridgeW / 2 + 0.1));
           this.group.add(arch);
         }
       }

@@ -310,6 +310,19 @@ html, body, #app {
   z-index: 10;
 }
 
+.speed-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at center, transparent 58%, rgba(4, 8, 18, 0.72) 100%);
+  transition: opacity 0.15s ease;
+}
+
+.speed-vignette.boosting {
+  background: radial-gradient(circle at center, transparent 52%, rgba(0, 184, 255, 0.28) 88%, rgba(4, 8, 18, 0.82) 100%);
+}
+
 .hud-top-left {
   position: absolute;
   top: 14px;

@@ -9,7 +9,60 @@ import {
   getGroundHeight
 } from './CityLayout.js';
 
-const TRAFFIC_COLORS = [0x3b82f6, 0xe11d48, 0xf59e0b, 0x10b981, 0x94a3b8, 0x6366f1, 0xd946ef];
+const TRAFFIC_COLORS = [0x1e3a8a, 0x991b1b, 0x334155, 0x0f766e, 0x64748b, 0x475569, 0x7c2d12, 0xe2e8f0];
+
+function createTrafficBodyGeo(variant) {
+  const s = new THREE.Shape();
+  if (variant === 'suv') {
+    s.moveTo(-2.15, 0.28);
+    s.lineTo(2.10, 0.26);
+    s.lineTo(2.22, 0.56);
+    s.lineTo(2.05, 0.88);
+    s.lineTo(1.05, 0.96);
+    s.lineTo(0.45, 1.56);
+    s.lineTo(-1.75, 1.56);
+    s.lineTo(-2.12, 0.96);
+    s.lineTo(-2.18, 0.54);
+    s.closePath();
+  } else if (variant === 'coupe') {
+    s.moveTo(-2.12, 0.20);
+    s.lineTo(2.12, 0.18);
+    s.lineTo(2.22, 0.42);
+    s.lineTo(1.85, 0.64);
+    s.lineTo(0.82, 0.76);
+    s.lineTo(0.18, 1.24);
+    s.lineTo(-0.98, 1.24);
+    s.lineTo(-1.92, 0.82);
+    s.lineTo(-2.14, 0.56);
+    s.closePath();
+  } else {
+    // 'sedan'
+    s.moveTo(-2.18, 0.22);
+    s.lineTo(2.16, 0.20);
+    s.lineTo(2.26, 0.46);
+    s.lineTo(2.00, 0.72);
+    s.lineTo(0.92, 0.80);
+    s.lineTo(0.28, 1.32);
+    s.lineTo(-1.05, 1.32);
+    s.lineTo(-1.78, 0.86);
+    s.lineTo(-2.18, 0.78);
+    s.lineTo(-2.22, 0.48);
+    s.closePath();
+  }
+
+  const width = variant === 'suv' ? 1.86 : 1.78;
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: width,
+    bevelEnabled: true,
+    bevelThickness: 0.07,
+    bevelSize: 0.05,
+    bevelSegments: 2
+  });
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(width / 2, 0, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
 
 export class Traffic {
   constructor(scene, maxCount = 24) {
@@ -25,48 +78,64 @@ export class Traffic {
   }
 
   _initPool() {
-    const bodyGeo = new THREE.BoxGeometry(1.95, 0.85, 4.25);
-    bodyGeo.translate(0, 0.65, 0);
-    const cabinGeo = new THREE.BoxGeometry(1.65, 0.56, 2.05);
-    cabinGeo.translate(0, 1.32, -0.15);
-    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12);
-    wheelGeo.rotateZ(Math.PI / 2);
+    const bodyGeos = {
+      sedan: createTrafficBodyGeo('sedan'),
+      suv: createTrafficBodyGeo('suv'),
+      coupe: createTrafficBodyGeo('coupe')
+    };
 
-    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x101824, roughness: 0.2, metalness: 0.3 });
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x151518, roughness: 0.9 });
-    const hlMat = new THREE.MeshBasicMaterial({ color: 0xeef8ff });
+    const cabinWinGeo = new THREE.BoxGeometry(1.48, 0.42, 1.65);
+    const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 16);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.25, 12);
+    rimGeo.rotateZ(Math.PI / 2);
+
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x09101a, roughness: 0.08, metalness: 0.2 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.9 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.25 });
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xf0f9ff });
     const tlMat = new THREE.MeshBasicMaterial({ color: 0xff1e38 });
-    const hlGeo = new THREE.BoxGeometry(0.36, 0.12, 0.06);
-    const tlGeo = new THREE.BoxGeometry(1.5, 0.10, 0.06);
+    const hlGeo = new THREE.BoxGeometry(0.34, 0.08, 0.08);
+    const tlGeo = new THREE.BoxGeometry(1.56, 0.07, 0.08);
+
+    const variants = ['sedan', 'suv', 'coupe'];
 
     for (let i = 0; i < 34; i++) {
+      const variant = variants[i % variants.length];
       const car = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({
+      const bodyMat = new THREE.MeshPhysicalMaterial({
         color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
-        metalness: 0.55,
-        roughness: 0.35
+        metalness: 0.65,
+        roughness: 0.25,
+        clearcoat: 0.8
       });
 
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      const body = new THREE.Mesh(bodyGeos[variant], bodyMat);
       car.add(body);
-      car.add(new THREE.Mesh(cabinGeo, cabinMat));
 
-      for (const [wx, wz] of [[-0.94, 1.3], [0.94, 1.3], [-0.94, -1.3], [0.94, -1.3]]) {
+      const win = new THREE.Mesh(cabinWinGeo, glassMat);
+      win.position.set(0, variant === 'suv' ? 1.24 : 1.04, variant === 'suv' ? -0.45 : -0.32);
+      car.add(win);
+
+      for (const [wx, wz] of [[-0.90, 1.32], [0.90, 1.32], [-0.90, -1.32], [0.90, -1.32]]) {
         const w = new THREE.Mesh(wheelGeo, tireMat);
-        w.position.set(wx, 0.32, wz);
+        w.position.set(wx, 0.33, wz);
         car.add(w);
+        const r = new THREE.Mesh(rimGeo, rimMat);
+        r.position.set(wx, 0.33, wz);
+        car.add(r);
       }
 
-      for (const hx of [-0.6, 0.6]) {
+      const hlY = variant === 'suv' ? 0.68 : 0.54;
+      for (const hx of [-0.62, 0.62]) {
         const hl = new THREE.Mesh(hlGeo, hlMat);
-        hl.position.set(hx, 0.62, 2.13);
+        hl.position.set(hx, hlY, 2.22);
         car.add(hl);
       }
       const tl = new THREE.Mesh(tlGeo, tlMat);
-      tl.position.set(0, 0.72, -2.13);
+      tl.position.set(0, variant === 'suv' ? 0.82 : 0.66, -2.18);
       car.add(tl);
 
-      // Spawn on N-S avenues (never inside the river) or E-W bridges
       const axis = i % 2 === 0 ? 'z' : 'x';
       const dir = i % 4 < 2 ? 1 : -1;
       let roadLine, posAlong, x, z;
@@ -125,7 +194,6 @@ export class Traffic {
       const fx = v.axis === 'x' ? v.dir : 0;
       const fz = v.axis === 'z' ? v.dir : 0;
 
-      // Obstacle avoidance
       let targetSpeed = v.baseSpeed;
       const dpx = px - v.x;
       const dpz = pz - v.z;
@@ -151,7 +219,6 @@ export class Traffic {
       v.x += fx * v.speed * dt;
       v.z += fz * v.speed * dt;
 
-      // Reverse at city boundary
       if (v.axis === 'z' && (v.z > bound || v.z < -bound)) {
         v.dir *= -1;
         v.z = Math.max(-bound, Math.min(bound, v.z));
@@ -162,7 +229,6 @@ export class Traffic {
         v.z = v.roadLine + (v.dir > 0 ? 4.5 : -4.5);
       }
 
-      // If on an E-W road without a bridge approaching the river, reverse safely
       if (v.axis === 'x' && !BRIDGE_ZS.includes(v.roadLine)) {
         const rx = getRiverCenterX(v.z);
         if (Math.abs(v.x - rx) < BRIDGE_HALF_SPAN - 10) {
@@ -172,7 +238,6 @@ export class Traffic {
         }
       }
 
-      // Intersection turning
       if (v.turnCooldown <= 0) {
         const pos = v.axis === 'z' ? v.z : v.x;
         const interList = v.axis === 'z' ? MAJOR_ROADS_Z : MAJOR_ROADS_X;
@@ -180,7 +245,6 @@ export class Traffic {
           if (Math.abs(pos - inter) < 1.5) {
             v.turnCooldown = 4.5;
             if (Math.random() < 0.35) {
-              // Only turn onto E-W if it's a bridge road or far from river
               if (v.axis === 'z' && !BRIDGE_ZS.includes(inter) && Math.abs(v.x - getRiverCenterX(inter)) < 120) {
                 break;
               }

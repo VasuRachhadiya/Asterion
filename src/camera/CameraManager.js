@@ -87,12 +87,18 @@ export class CameraManager {
     let smooth = 10;
 
     if (mode === 'chase') {
-      const dist = 6.8 + speedRatio * 1.4;
-      const height = 2.45 + speedRatio * 0.35;
-      this._tmpPos.set(p.x - sinH * dist, p.y + height, p.z - cosH * dist);
-      this._tmpLook.set(p.x + sinH * 8.0, p.y + 1.05, p.z + cosH * 8.0);
-      targetFov = 62 + speedRatio * 14 + (p.isBoosting ? 8 : 0); // High-speed FOV / motion feel
-      smooth = 9;
+      const dist = 6.3 + speedRatio * 1.2;
+      const height = 2.15 + speedRatio * 0.25;
+      const driftOffset = p.driftAngle * 1.8;
+      const shake = p.isBoosting ? (Math.random() - 0.5) * 0.045 : 0;
+      this._tmpPos.set(
+        p.x - sinH * dist + rightX * driftOffset + shake,
+        p.y + height + shake * 0.5,
+        p.z - cosH * dist + rightZ * driftOffset
+      );
+      this._tmpLook.set(p.x + sinH * 8.5, p.y + 0.98, p.z + cosH * 8.5);
+      targetFov = 62 + speedRatio * 15 + (p.isBoosting ? 9 : 0);
+      smooth = 10;
     } else if (mode === 'hood') {
       this._tmpPos.set(p.x + sinH * 0.75, p.y + 1.12, p.z + cosH * 0.75);
       this._tmpLook.set(p.x + sinH * 24, p.y + 0.9, p.z + cosH * 24);

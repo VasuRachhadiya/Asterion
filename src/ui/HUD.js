@@ -9,6 +9,7 @@ export class HUD {
     this.el.style.display = 'none';
 
     this.el.innerHTML = `
+      <div class="speed-vignette" id="speed-vignette"></div>
       <div class="hud-top-left">
         <div class="hud-pill"><span class="hud-lbl">VEHICLE</span><span id="hud-car">Asterion Apex</span></div>
         <div class="hud-pill"><span class="hud-lbl">DISTRICT</span><span id="hud-district">Downtown</span></div>
@@ -83,6 +84,7 @@ export class HUD {
     this.$camera = this.el.querySelector('#hud-camera');
     this.$mode = this.el.querySelector('#hud-mode');
     this.$modeExtra = this.el.querySelector('#hud-mode-extra');
+    this.$vignette = this.el.querySelector('#speed-vignette');
 
     this.$speed = this.el.querySelector('#hud-speed');
     this.$gear = this.el.querySelector('#hud-gear');
@@ -153,6 +155,11 @@ export class HUD {
     this.$rpmFill.style.background = rpmPct > 84 ? '#ff2a55' : 'linear-gradient(90deg, #00d2ff, #38bdf8)';
     if (this.$nitroFill) {
       this.$nitroFill.style.width = `${Math.round(p.nitro)}%`;
+    }
+    if (this.$vignette) {
+      const speedAlpha = Math.max(0, Math.min(0.75, (p.speedKmh - 95) / 160));
+      this.$vignette.style.opacity = p.isBoosting ? '0.9' : String(speedAlpha.toFixed(2));
+      this.$vignette.classList.toggle('boosting', p.isBoosting);
     }
 
     this.$driftTotal.textContent = p.driftScore.toLocaleString();

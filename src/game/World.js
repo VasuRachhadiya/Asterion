@@ -53,6 +53,7 @@ export class World {
 
     if (this.playerCar) {
       this.scene.remove(this.playerCar.mesh);
+      this.scene.remove(this.playerCar.sprayPoints);
     }
 
     const spec = getCarSpec(carId);
@@ -61,6 +62,7 @@ export class World {
     this.playerCar.physics.y = getGroundHeight(prevState.x, prevState.z);
     this.playerCar.syncVisuals();
     this.scene.add(this.playerCar.mesh);
+    this.scene.add(this.playerCar.sprayPoints);
   }
 
   resetPlayerCar() {
@@ -99,6 +101,7 @@ export class World {
     this.playerCar.physics.update(dt, inputControl, getGroundHeight);
     this.collisionSystem.resolve(this.playerCar, this.city.traffic.vehicles);
     this.playerCar.syncVisuals();
+    this.playerCar.updateSpray(dt);
 
     this.city.update(dt, time, this.playerCar);
     this.weather.update(dt, time, this.playerCar.physics.x, this.playerCar.physics.z);
