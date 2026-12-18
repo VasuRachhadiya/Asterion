@@ -26,9 +26,9 @@ export class CollisionSystem {
     if (p.z < -limit) { p.z = -limit; p.vz = Math.abs(p.vz) * 0.4; collided = true; }
     if (p.z > limit) { p.z = limit; p.vz = -Math.abs(p.vz) * 0.4; collided = true; }
 
-    // 2. Curved River guardrails (allow crossing on any of the 3 bridges)
-    const onBridgeZ = BRIDGE_ZS.some((bz) => Math.abs(p.z - bz) <= 9.5);
-    if (!onBridgeZ) {
+    // 2. Curved River guardrails (only block if on ground level off-bridge; allow jumping off bridge into river!)
+    const onBridgeZ = BRIDGE_ZS.some((bz) => Math.abs(p.z - bz) <= 9.2);
+    if (!onBridgeZ && !p.isAirborne && p.y >= -0.3) {
       const rx = getRiverCenterX(p.z);
       const halfW = getRiverHalfWidth() + 2.0;
       const riverMin = rx - halfW;

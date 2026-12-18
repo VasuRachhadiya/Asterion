@@ -59,11 +59,15 @@ export function getGroundHeight(x, z) {
   const dx = Math.abs(x - rx);
   if (dx < BRIDGE_HALF_SPAN) {
     for (let i = 0; i < BRIDGE_ZS.length; i++) {
-      if (Math.abs(z - BRIDGE_ZS[i]) <= 11.0) {
+      if (Math.abs(z - BRIDGE_ZS[i]) <= 9.2) {
         const t = dx / BRIDGE_HALF_SPAN; // 0 at center, 1 at ends
-        return BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * t));
+        return 0.012 + BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * t));
       }
     }
+  }
+  // Inside the river channel -> river bed / water level
+  if (dx < getRiverHalfWidth()) {
+    return -1.8;
   }
   return 0;
 }

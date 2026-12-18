@@ -7,7 +7,10 @@ export class VehiclePhysics {
   reset(x = 0, z = -100, heading = Math.PI / 2) {
     this.x = x;
     this.y = 0;
+    this.vy = 0;
     this.z = z;
+    this.isAirborne = false;
+    this.inRiverTimer = 0;
     this.heading = heading; // radians, 0 = +Z
     this.vx = 0;
     this.vz = 0;
@@ -138,8 +141,44 @@ export class VehiclePhysics {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
 
+    // Real vertical jump & gravity physics (allows launching off bridges into the river!)
+    const prevGroundY = this.y;
     const targetY = getGroundHeight ? getGroundHeight(this.x, this.z) : 0;
-    this.y += (targetY - this.y) * Math.min(1, dt * 18);
+    const nextGroundY = targetY;
+
+    if (!this.isAirborne && prevGroundY > nextGroundY + 0.15 && Math.hypot(this.vx, this.vz) > 16) {
+      // Launch into air off bridge crest/edge
+      this.isAirborne = true;
+      this.vy = Math.max(2.5, (nextGroundY - prevGroundY) / dt * 0.25);
+    }
+
+    if (this.isAirborne || this.y > targetY + 0.08) {
+      this.isAirborne = true;
+      this.vy -= 22.0 * dt; // Gravity
+      this.y += this.vy * dt;
+      if (this.y <= targetY) {
+        this.y = targetY;
+        this.vy = 0;
+        this.isAirborne = false;
+      }
+    } else {
+      // Follow road/bridge slope smoothly and compute upward velocity for crest launch
+      const slopeVy = (targetY - this.y) / Math.max(0.008, dt);
+      this.y = targetY;
+      this.vy = slopeVy;
+    }
+
+    // If car landed in the river (y < -1.0), slow it down in water and auto-recover after 1.6s
+    if (this.y < -1.0) {
+      this.vx *= Math.max(0, 1 - 3.5 * dt);
+      this.vz *= Math.max(0, 1 - 3.5 * dt);
+      this.inRiverTimer += dt;
+      if (this.inRiverTimer > 1.6) {
+        this.reset(0, -100, -Math.PI / 2);
+      }
+    } else {
+      this.inRiverTimer = 0;
+    }
 
     this.wheelSpin += (newForward / 0.34) * dt;
     this.slipRatio = Math.min(1, Math.abs(newLateral) / 14);

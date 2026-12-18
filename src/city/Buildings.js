@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   MAJOR_ROADS_X,
   MAJOR_ROADS_Z,
@@ -11,33 +12,37 @@ import {
 
 function createWindowTexture(style) {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 256;
+  canvas.width = 256;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = style === 'industrial' ? '#1c2026' : style === 'residential' ? '#242934' : '#0f1420';
-  ctx.fillRect(0, 0, 128, 256);
+  ctx.fillStyle = style === 'industrial' ? '#1e222a' : style === 'residential' ? '#282d38' : '#0e1420';
+  ctx.fillRect(0, 0, 256, 512);
 
-  const cols = style === 'industrial' ? 4 : 8;
-  const rows = style === 'industrial' ? 8 : 16;
-  const cellW = 128 / cols;
-  const cellH = 256 / rows;
+  const cols = style === 'industrial' ? 6 : 12;
+  const rows = style === 'industrial' ? 12 : 28;
+  const cellW = 256 / cols;
+  const cellH = 512 / rows;
 
   for (let r = 0; r < rows; r++) {
+    // Architectural floor slab band
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, r * cellH, 256, 3);
+
     for (let c = 0; c < cols; c++) {
-      const lit = Math.random() > (style === 'industrial' ? 0.68 : 0.40);
+      const lit = Math.random() > (style === 'industrial' ? 0.65 : 0.42);
       if (lit) {
         if (style === 'downtown') {
-          ctx.fillStyle = Math.random() > 0.24 ? '#7fe8ff' : '#ff70c8';
+          ctx.fillStyle = Math.random() > 0.22 ? '#8be9ff' : '#ff79c6';
         } else if (style === 'industrial') {
-          ctx.fillStyle = '#ffaa44';
+          ctx.fillStyle = '#ffb86c';
         } else {
-          ctx.fillStyle = Math.random() > 0.3 ? '#ffe099' : '#9ed8ff';
+          ctx.fillStyle = Math.random() > 0.28 ? '#ffe5a3' : '#a8dcff';
         }
       } else {
-        ctx.fillStyle = '#090c12';
+        ctx.fillStyle = '#080c14';
       }
-      ctx.fillRect(c * cellW + 3, r * cellH + 3, cellW - 6, cellH - 6);
+      ctx.fillRect(c * cellW + 3, r * cellH + 4, cellW - 6, cellH - 7);
     }
   }
 
@@ -46,6 +51,47 @@ function createWindowTexture(style) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function createArchitecturalModuleGeo(def) {
+  const parts = [];
+  const addPart = (geo, x = 0, y = 0, z = 0) => {
+    const g = geo.toNonIndexed ? geo.toNonIndexed() : geo;
+    g.translate(x, y, z);
+    parts.push(g);
+  };
+
+  if (def.matType === 'downtown') {
+    // Ground-floor podium + main tower + stepped crown + penthouse + spire
+    addPart(new THREE.BoxGeometry(def.w + 3, 7, def.d + 3), 0, 3.5, 0);
+    addPart(new THREE.BoxGeometry(def.w, def.h - 14, def.d), 0, 7 + (def.h - 14) / 2, 0);
+    addPart(new THREE.BoxGeometry(def.w * 0.72, 9, def.d * 0.72), 0, def.h - 7 + 4.5, 0);
+    addPart(new THREE.BoxGeometry(def.w * 0.38, 4, def.d * 0.38), 0, def.h + 4, 0);
+    if (def.h > 75) {
+      addPart(new THREE.CylinderGeometry(0.35, 0.7, 14, 6), 0, def.h + 13, 0);
+    }
+  } else if (def.matType === 'industrial') {
+    // Industrial warehouse/factory + roof monitor + twin smokestacks
+    addPart(new THREE.BoxGeometry(def.w, def.h, def.d), 0, def.h / 2, 0);
+    addPart(new THREE.BoxGeometry(def.w * 0.6, 2.5, def.d * 0.45), 0, def.h + 1.25, 0);
+    addPart(new THREE.CylinderGeometry(0.9, 1.2, 8, 8), -def.w * 0.3, def.h + 4, -def.d * 0.25);
+    addPart(new THREE.CylinderGeometry(0.9, 1.2, 8, 8), -def.w * 0.15, def.h + 4, -def.d * 0.25);
+  } else {
+    // Residential home / apartment + cornice + pitched roof on smaller homes
+    addPart(new THREE.BoxGeometry(def.w, def.h, def.d), 0, def.h / 2, 0);
+    addPart(new THREE.BoxGeometry(def.w + 1.0, 0.8, def.d + 1.0), 0, def.h + 0.4, 0);
+    if (def.h <= 16) {
+      const roof = new THREE.ConeGeometry(Math.max(def.w, def.d) * 0.74, 5.5, 4);
+      roof.rotateY(Math.PI / 4);
+      addPart(roof, 0, def.h + 3.4, 0);
+    } else {
+      addPart(new THREE.BoxGeometry(def.w * 0.45, 2.5, def.d * 0.45), 0, def.h + 1.9, 0);
+    }
+  }
+
+  const merged = mergeGeometries(parts, false);
+  merged.computeVertexNormals();
+  return merged;
 }
 
 export class Buildings {
@@ -178,8 +224,7 @@ export class Buildings {
       const list = buckets[idx];
       if (list.length === 0) return;
 
-      const geo = new THREE.BoxGeometry(def.w, def.h, def.d);
-      geo.translate(0, def.h / 2, 0);
+      const geo = createArchitecturalModuleGeo(def);
       const inst = new THREE.InstancedMesh(geo, mats[def.matType], list.length);
       inst.castShadow = false;
       inst.receiveShadow = false;
