@@ -178,7 +178,8 @@ export class Roads {
       const w = Math.abs(z) === 700 ? 22 : 18;
       const rx = getRiverCenterX(z);
       const isBridge = BRIDGE_ZS.includes(z);
-      const gapHalf = isBridge ? BRIDGE_HALF_SPAN - 2 : getRiverHalfWidth() + 4;
+      // East-West avenue segments meet bridge deck at exact ±BRIDGE_HALF_SPAN (y = 0.012)
+      const gapHalf = isBridge ? BRIDGE_HALF_SPAN : getRiverHalfWidth() + 4;
 
       // West segment
       const westEnd = rx - gapHalf;
@@ -273,14 +274,14 @@ export class Roads {
   }
 
   _buildBridges() {
-    const segs = 28;
+    const segs = 48;
     const bridgeW = 18; // Exact match to E-W avenue width
     const stepX = (BRIDGE_HALF_SPAN * 2) / segs;
 
     const railMat = new THREE.MeshStandardMaterial({
       color: 0x3b4454,
       emissive: 0x0088cc,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.4,
       metalness: 0.78,
       roughness: 0.28
     });
@@ -300,100 +301,138 @@ export class Roads {
 
     BRIDGE_ZS.forEach((bz) => {
       const rx = getRiverCenterX(bz);
+
+      // 1. Seamless Bridge Road Deck (exact y = 0.012 at ±BRIDGE_HALF_SPAN)
       const deckGeo = new THREE.PlaneGeometry(BRIDGE_HALF_SPAN * 2, bridgeW, segs, 1);
       deckGeo.rotateX(-Math.PI / 2);
       const pos = deckGeo.attributes.position;
-
       for (let i = 0; i < pos.count; i++) {
-        const lx = pos.getX(i);
-        pos.setY(i, deckY(lx));
+        pos.setY(i, deckY(pos.getX(i)));
       }
       deckGeo.computeVertexNormals();
-
       const deck = new THREE.Mesh(deckGeo, this.roadMaterial);
       deck.position.set(rx, 0, bz);
       deck.receiveShadow = true;
       this.group.add(deck);
       this.roadMeshes.push(deck);
 
-      // Structural underside slab & approach curbs so bridge looks solid from every angle
-      for (let s = 0; s < segs; s++) {
+      // 2. Smooth Extruded Underside Girder (never pokes through the road!)
+      const girderShape = new THREE.Shape();
+      girderShape.moveTo(-BRIDGE_HALF_SPAN, -0.5);
+      for (let s = 0; s <= segs; s++) {
+        const lx = -BRIDGE_HALF_SPAN + s * stepX;
+        girderShape.lineTo(lx, deckY(lx) - 0.03);
+      }
+      girderShape.lineTo(BRIDGE_HALF_SPAN, -0.5);
+      for (let s = segs; s >= 0; s--) {
+        const lx = -BRIDGE_HALF_SPAN + s * stepX;
+        const thickness = 0.35 + 0.85 * Math.cos((lx / BRIDGE_HALF_SPAN) * Math.PI * 0.5);
+        girderShape.lineTo(lx, deckY(lx) - thickness);
+      }
+      girderShape.closePath();
+
+      const girderGeo = new THREE.ExtrudeGeometry(girderShape, {
+        depth: bridgeW + 0.6,
+        bevelEnabled: false
+      });
+      girderGeo.translate(0, 0, -(bridgeW + 0.6) / 2);
+      const girder = new THREE.Mesh(girderGeo, pierMat);
+      girder.position.set(rx, 0, bz);
+      this.group.add(girder);
+
+      // 3. Continuous Smooth TubeGeometry Guardrails along both edges
+      for (const side of [-1, 1]) {
+        const railPts = [];
+        for (let s = 0; s <= 24; s++) {
+          const lx = -BRIDGE_HALF_SPAN + (s / 24) * (BRIDGE_HALF_SPAN * 2);
+          railPts.push(new THREE.Vector3(rx + lx, deckY(lx) + 0.55, bz + side * (bridgeW / 2 + 0.12)));
+        }
+        const railCurve = new THREE.CatmullRomCurve3(railPts);
+        const railGeo = new THREE.TubeGeometry(railCurve, 32, 0.18, 6, false);
+        this.group.add(new THREE.Mesh(railGeo, railMat));
+      }
+
+      // 4. Centerline dashed markings following the bridge slope
+      for (let s = 1; s < segs; s += 2) {
         const x0 = -BRIDGE_HALF_SPAN + s * stepX;
         const x1 = x0 + stepX;
         const y0 = deckY(x0);
         const y1 = deckY(x1);
-        const midX = (x0 + x1) * 0.5;
-        const midY = (y0 + y1) * 0.5;
-        const slope = Math.atan2(y1 - y0, stepX);
-        const segLen = Math.hypot(stepX, y1 - y0) + 0.08;
-
-        // Concrete deck thickness underneath
-        const slab = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.75, bridgeW + 0.4), pierMat);
-        slab.position.set(rx + midX, midY - 0.39, bz);
-        slab.rotation.z = slope;
-        this.group.add(slab);
-
-        // Guardrails along both sides
-        for (const side of [-1, 1]) {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.85, 0.38), railMat);
-          rail.position.set(rx + midX, midY + 0.42, bz + side * (bridgeW / 2 + 0.05));
-          rail.rotation.z = slope;
-          this.group.add(rail);
-        }
-
-        // Centerline dashed markings following the bridge slope
-        if (s % 2 === 0) {
-          const dash = new THREE.Mesh(new THREE.BoxGeometry(stepX * 0.65, 0.03, 0.28), dashMat);
-          dash.position.set(rx + midX, midY + 0.025, bz);
-          dash.rotation.z = slope;
-          this.group.add(dash);
-        }
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(stepX * 0.72, 0.02, 0.28), dashMat);
+        dash.position.set(rx + (x0 + x1) * 0.5, (y0 + y1) * 0.5 + 0.018, bz);
+        dash.rotation.z = Math.atan2(y1 - y0, stepX);
+        this.group.add(dash);
       }
 
-      // Bridge Piers in the river
+      // 5. Bridge Piers in the river
       for (const px of [-24, 24]) {
         const pier = new THREE.Mesh(new THREE.BoxGeometry(3.4, 10, bridgeW + 1.4), pierMat);
         pier.position.set(rx + px, 0.4, bz);
         this.group.add(pier);
       }
 
-      // Iconic Suspension Towers & Exact Point-to-Point Cables on Midtown Bridge (z = -100)
+      // 6. Iconic Suspension Bridge (z = -100) with Parabolic Main Cables & Vertical Hangers
       if (bz === -100) {
-        for (const px of [-24, 24]) {
-          const towerTopY = 26.5;
+        const towerX = 24;
+        const towerTopY = 26.0;
+        for (const px of [-towerX, towerX]) {
           for (const side of [-1, 1]) {
-            const zEdge = bz + side * (bridgeW / 2 + 0.4);
+            const zEdge = bz + side * (bridgeW / 2 + 0.35);
             const tower = new THREE.Mesh(new THREE.BoxGeometry(2.2, 28, 2.2), towerMat);
-            tower.position.set(rx + px, 12.5, zEdge);
+            tower.position.set(rx + px, 12.2, zEdge);
             this.group.add(tower);
 
             const beacon = new THREE.Mesh(
-              new THREE.SphereGeometry(0.65, 8, 8),
+              new THREE.SphereGeometry(0.6, 8, 8),
               new THREE.MeshBasicMaterial({ color: 0x00e5ff })
             );
-            beacon.position.set(rx + px, towerTopY + 0.5, zEdge);
+            beacon.position.set(rx + px, towerTopY + 0.4, zEdge);
             this.group.add(beacon);
+          }
+          const crossbeam = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.0, bridgeW + 2.2), towerMat);
+          crossbeam.position.set(rx + px, 21.5, bz);
+          this.group.add(crossbeam);
+        }
 
-            const topPt = new THREE.Vector3(rx + px, towerTopY - 0.8, zEdge);
-            for (const anchorX of [-62, -46, -34, -12, 0, 12, 34, 46, 62]) {
-              const distFromTower = Math.abs(anchorX - px);
-              if (distFromTower < 6 || distFromTower > 42) continue;
-              const anchorPt = new THREE.Vector3(rx + anchorX, deckY(anchorX) + 0.35, zEdge);
-              this.group.add(this._createCable(topPt, anchorPt, 0.08, cableMat));
+        // Parabolic main cables + vertical suspender hangers
+        for (const side of [-1, 1]) {
+          const zEdge = bz + side * (bridgeW / 2 + 0.35);
+          const cablePts = [
+            new THREE.Vector3(rx - BRIDGE_HALF_SPAN + 4, deckY(-BRIDGE_HALF_SPAN + 4) + 0.6, zEdge),
+            new THREE.Vector3(rx - 44, 10.5, zEdge),
+            new THREE.Vector3(rx - towerX, towerTopY - 0.5, zEdge),
+            new THREE.Vector3(rx - 12, 16.0, zEdge),
+            new THREE.Vector3(rx, 11.2, zEdge),
+            new THREE.Vector3(rx + 12, 16.0, zEdge),
+            new THREE.Vector3(rx + towerX, towerTopY - 0.5, zEdge),
+            new THREE.Vector3(rx + 44, 10.5, zEdge),
+            new THREE.Vector3(rx + BRIDGE_HALF_SPAN - 4, deckY(BRIDGE_HALF_SPAN - 4) + 0.6, zEdge)
+          ];
+          const mainCurve = new THREE.CatmullRomCurve3(cablePts);
+          const mainCableGeo = new THREE.TubeGeometry(mainCurve, 48, 0.16, 6, false);
+          this.group.add(new THREE.Mesh(mainCableGeo, cableMat));
+
+          // Vertical suspender cables from main curve down to deck
+          for (let i = 1; i < 16; i++) {
+            const t = i / 16;
+            const pt = mainCurve.getPointAt(t);
+            const lx = pt.x - rx;
+            if (Math.abs(Math.abs(lx) - towerX) < 3.5) continue;
+            const dY = deckY(lx) + 0.4;
+            if (pt.y > dY + 0.8) {
+              const hanger = this._createCable(pt, new THREE.Vector3(pt.x, dY, zEdge), 0.055, cableMat);
+              this.group.add(hanger);
             }
           }
-          const crossbeam = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.0, bridgeW + 2.4), towerMat);
-          crossbeam.position.set(rx + px, 22, bz);
-          this.group.add(crossbeam);
         }
       } else {
         // Steel Arch ribs anchored cleanly onto bridge deck
         for (const side of [-1, 1]) {
           const arch = new THREE.Mesh(
-            new THREE.TorusGeometry(28, 0.65, 6, 20, Math.PI),
+            new THREE.TorusGeometry(26, 0.6, 6, 22, Math.PI),
             railMat
           );
-          arch.position.set(rx, deckY(28) - 0.2, bz + side * (bridgeW / 2 + 0.1));
+          arch.position.set(rx, deckY(26) - 0.3, bz + side * (bridgeW / 2 + 0.12));
           this.group.add(arch);
         }
       }

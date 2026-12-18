@@ -56,24 +56,6 @@ export class Car {
     this.underglow = new THREE.Mesh(underGeo, underMat);
     this.underglow.position.set(0, 0.06, 0);
     this.mesh.add(this.underglow);
-
-    // Lightweight Rear Wheel Rain Spray / Drift Smoke (60 pooled particles)
-    this.sprayCount = 60;
-    this.sprayCursor = 0;
-    this.sprayPos = new Float32Array(this.sprayCount * 3);
-    this.sprayVel = new Float32Array(this.sprayCount * 3);
-    this.sprayLife = new Float32Array(this.sprayCount);
-    const sprayGeo = new THREE.BufferGeometry();
-    sprayGeo.setAttribute('position', new THREE.BufferAttribute(this.sprayPos, 3));
-    const sprayMat = new THREE.PointsMaterial({
-      color: 0xcbd5e1,
-      size: 0.55,
-      transparent: true,
-      opacity: 0.36,
-      depthWrite: false
-    });
-    this.sprayPoints = new THREE.Points(sprayGeo, sprayMat);
-    this.sprayPoints.frustumCulled = false;
   }
 
   setPaintColor(hex) {
@@ -115,40 +97,5 @@ export class Car {
         f.scale.set(1, 1, flicker);
       }
     }
-  }
-
-  updateSpray(dt) {
-    const p = this.physics;
-    const emit = p.isDrifting || p.speedKmh > 65;
-    const sinH = Math.sin(p.heading);
-    const cosH = Math.cos(p.heading);
-    const rightX = -cosH;
-    const rightZ = sinH;
-
-    if (emit) {
-      for (const side of [-0.95, 0.95]) {
-        const i = this.sprayCursor;
-        this.sprayCursor = (this.sprayCursor + 1) % this.sprayCount;
-        this.sprayPos[i * 3] = p.x - sinH * 1.45 + rightX * side + (Math.random() - 0.5) * 0.2;
-        this.sprayPos[i * 3 + 1] = p.y + 0.16 + Math.random() * 0.15;
-        this.sprayPos[i * 3 + 2] = p.z - cosH * 1.45 + rightZ * side + (Math.random() - 0.5) * 0.2;
-        this.sprayVel[i * 3] = -p.vx * 0.15 + (Math.random() - 0.5) * 1.2;
-        this.sprayVel[i * 3 + 1] = 1.2 + Math.random() * 1.4;
-        this.sprayVel[i * 3 + 2] = -p.vz * 0.15 + (Math.random() - 0.5) * 1.2;
-        this.sprayLife[i] = p.isDrifting ? 0.55 : 0.35;
-      }
-    }
-
-    for (let i = 0; i < this.sprayCount; i++) {
-      if (this.sprayLife[i] > 0) {
-        this.sprayLife[i] -= dt;
-        this.sprayPos[i * 3] += this.sprayVel[i * 3] * dt;
-        this.sprayPos[i * 3 + 1] += this.sprayVel[i * 3 + 1] * dt;
-        this.sprayPos[i * 3 + 2] += this.sprayVel[i * 3 + 2] * dt;
-      } else {
-        this.sprayPos[i * 3 + 1] = -999;
-      }
-    }
-    this.sprayPoints.geometry.attributes.position.needsUpdate = true;
   }
 }

@@ -6,7 +6,7 @@ export const MAJOR_ROADS_Z = [-700, -500, -300, -100, 100, 300, 500, 700];
 
 // Bridge Z-coordinates where E-W avenues cross the grand N-S River
 export const BRIDGE_ZS = [-500, -100, 300];
-export const BRIDGE_HALF_SPAN = 72; // 144m total bridge + approach ramp
+export const BRIDGE_HALF_SPAN = 64; // 128m total bridge + approach ramp
 export const BRIDGE_MAX_HEIGHT = 6.5;
 
 // Central Park bounds (Manhattan-style green heart of the city)

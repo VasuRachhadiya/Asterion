@@ -11,57 +11,59 @@ import {
 
 const TRAFFIC_COLORS = [0x1e3a8a, 0x991b1b, 0x334155, 0x0f766e, 0x64748b, 0x475569, 0x7c2d12, 0xe2e8f0];
 
-function createTrafficBodyGeo(variant) {
-  const s = new THREE.Shape();
-  if (variant === 'suv') {
-    s.moveTo(-2.15, 0.28);
-    s.lineTo(2.10, 0.26);
-    s.lineTo(2.22, 0.56);
-    s.lineTo(2.05, 0.88);
-    s.lineTo(1.05, 0.96);
-    s.lineTo(0.45, 1.56);
-    s.lineTo(-1.75, 1.56);
-    s.lineTo(-2.12, 0.96);
-    s.lineTo(-2.18, 0.54);
-    s.closePath();
-  } else if (variant === 'coupe') {
-    s.moveTo(-2.12, 0.20);
-    s.lineTo(2.12, 0.18);
-    s.lineTo(2.22, 0.42);
-    s.lineTo(1.85, 0.64);
-    s.lineTo(0.82, 0.76);
-    s.lineTo(0.18, 1.24);
-    s.lineTo(-0.98, 1.24);
-    s.lineTo(-1.92, 0.82);
-    s.lineTo(-2.14, 0.56);
-    s.closePath();
-  } else {
-    // 'sedan'
-    s.moveTo(-2.18, 0.22);
-    s.lineTo(2.16, 0.20);
-    s.lineTo(2.26, 0.46);
-    s.lineTo(2.00, 0.72);
-    s.lineTo(0.92, 0.80);
-    s.lineTo(0.28, 1.32);
-    s.lineTo(-1.05, 1.32);
-    s.lineTo(-1.78, 0.86);
-    s.lineTo(-2.18, 0.78);
-    s.lineTo(-2.22, 0.48);
-    s.closePath();
+function createLoftedTrafficGeo(stations) {
+  const ringPts = 8;
+  const positions = [];
+  const indices = [];
+  for (let i = 0; i < stations.length; i++) {
+    const st = stations[i];
+    const pts = [
+      [-st.wBot, st.botY, st.z],
+      [st.wBot, st.botY, st.z],
+      [st.wMid, st.midY, st.z],
+      [st.wTop, st.topY, st.z],
+      [0, st.topY + 0.03, st.z],
+      [-st.wTop, st.topY, st.z],
+      [-st.wMid, st.midY, st.z],
+      [-st.wBot, st.botY, st.z]
+    ];
+    for (const p of pts) positions.push(p[0], p[1], p[2]);
   }
-
-  const width = variant === 'suv' ? 1.86 : 1.78;
-  const geo = new THREE.ExtrudeGeometry(s, {
-    depth: width,
-    bevelEnabled: true,
-    bevelThickness: 0.07,
-    bevelSize: 0.05,
-    bevelSegments: 2
-  });
-  geo.rotateY(-Math.PI / 2);
-  geo.translate(width / 2, 0, 0);
+  for (let i = 0; i < stations.length - 1; i++) {
+    const rowA = i * ringPts;
+    const rowB = (i + 1) * ringPts;
+    for (let j = 0; j < ringPts - 1; j++) {
+      indices.push(rowA + j, rowA + j + 1, rowB + j + 1, rowA + j, rowB + j + 1, rowB + j);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
+}
+
+function createTrafficBodyGeo(variant) {
+  if (variant === 'suv') {
+    return createLoftedTrafficGeo([
+      { z: -2.15, botY: 0.30, wBot: 0.80, midY: 0.78, wMid: 0.90, topY: 1.50, wTop: 0.74 },
+      { z: -1.65, botY: 0.26, wBot: 0.88, midY: 0.84, wMid: 0.94, topY: 1.56, wTop: 0.76 },
+      { z: 0.45,  botY: 0.26, wBot: 0.88, midY: 0.84, wMid: 0.94, topY: 1.54, wTop: 0.74 },
+      { z: 1.15,  botY: 0.26, wBot: 0.88, midY: 0.80, wMid: 0.93, topY: 0.96, wTop: 0.82 },
+      { z: 2.05,  botY: 0.28, wBot: 0.80, midY: 0.66, wMid: 0.84, topY: 0.74, wTop: 0.70 },
+      { z: 2.20,  botY: 0.34, wBot: 0.68, midY: 0.52, wMid: 0.72, topY: 0.58, wTop: 0.58 }
+    ]);
+  }
+  const roofH = variant === 'coupe' ? 1.24 : 1.32;
+  return createLoftedTrafficGeo([
+    { z: -2.18, botY: 0.26, wBot: 0.76, midY: 0.66, wMid: 0.86, topY: 0.78, wTop: 0.74 },
+    { z: -1.65, botY: 0.22, wBot: 0.86, midY: 0.70, wMid: 0.92, topY: 0.84, wTop: 0.78 },
+    { z: -1.05, botY: 0.21, wBot: 0.86, midY: 0.72, wMid: 0.90, topY: roofH, wTop: 0.64 },
+    { z: 0.25,  botY: 0.21, wBot: 0.86, midY: 0.70, wMid: 0.90, topY: roofH, wTop: 0.62 },
+    { z: 0.95,  botY: 0.21, wBot: 0.86, midY: 0.68, wMid: 0.91, topY: 0.76, wTop: 0.78 },
+    { z: 2.02,  botY: 0.22, wBot: 0.78, midY: 0.52, wMid: 0.84, topY: 0.56, wTop: 0.68 },
+    { z: 2.22,  botY: 0.26, wBot: 0.66, midY: 0.40, wMid: 0.70, topY: 0.42, wTop: 0.56 }
+  ]);
 }
 
 export class Traffic {
