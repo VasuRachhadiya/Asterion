@@ -10,7 +10,7 @@ export class SceneManager {
       62,
       window.innerWidth / window.innerHeight,
       0.25,
-      400
+      365
     );
 
     this.renderer = new THREE.WebGLRenderer({

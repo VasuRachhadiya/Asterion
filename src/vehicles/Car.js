@@ -101,7 +101,7 @@ export class Car {
       uniforms: this.volBeamUniforms,
       transparent: true,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       blending: THREE.AdditiveBlending,
       vertexShader: `
         varying vec2 vUv;

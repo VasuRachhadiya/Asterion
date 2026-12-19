@@ -13,7 +13,7 @@ export const WEATHER_PRESETS = [
 export class Weather {
   constructor(scene, roads, renderer = null) {
     this.roads = roads;
-    this.rain = new Rain(scene, 3200);
+    this.rain = new Rain(scene, 2200);
     this.fog = new Fog(scene);
     this.lighting = new Lighting(scene, renderer);
 

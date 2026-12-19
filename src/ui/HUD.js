@@ -131,6 +131,8 @@ export class HUD {
     this.$enhFps = this.el.querySelector('#perf-enh-fps');
     this.$compareBtn = this.el.querySelector('#btn-compare-mode');
     this.$touchControls = this.el.querySelector('#touch-controls');
+    this._cache = {};
+    this._frameTick = 0;
 
     this.$compareBtn.addEventListener('click', () => callbacks.onToggleComparison?.());
     this.el.querySelector('#btn-tour').addEventListener('click', () => callbacks.onToggleTour?.());
@@ -158,95 +160,133 @@ export class HUD {
     this.$perfPanel.style.display = visible ? 'block' : 'none';
   }
 
+  _setText(key, el, val) {
+    if (!el || this._cache[key] === val) return;
+    this._cache[key] = val;
+    el.textContent = val;
+  }
+
   update({ car, weatherLabel, cameraLabel, modeLabel, modeExtraText, isBasicComparison, policeChasing, activePursuits, perf, trafficCount, particleCount, trafficVehicles, checkpoint }) {
     const p = car.physics;
-    this.$car.textContent = car.spec.name;
-    this.$district.textContent = getDistrictAt(p.x, p.z);
-    this.$weather.textContent = weatherLabel;
-    this.$camera.textContent = cameraLabel;
-    if (this.$lights) this.$lights.textContent = (car.headlightMode || 'low').toUpperCase();
-    this.$mode.textContent = modeLabel;
+    const tick = ++this._frameTick;
+
+    this._setText('car', this.$car, car.spec.name);
+    this._setText('district', this.$district, getDistrictAt(p.x, p.z));
+    this._setText('weather', this.$weather, weatherLabel);
+    this._setText('camera', this.$camera, cameraLabel);
+    this._setText('lights', this.$lights, (car.headlightMode || 'low').toUpperCase());
+    this._setText('mode', this.$mode, modeLabel);
 
     const stars = Math.min(5, Math.ceil(p.wantedStars || 0));
-    if (this.$wantedBox) {
-      this.$wantedBox.style.display = stars > 0 ? 'flex' : 'none';
-      this.$wantedBox.classList.toggle('alert', stars > 0 && policeChasing);
-      this.$stars.forEach((starEl, idx) => {
-        starEl.classList.toggle('lit', idx < stars);
-      });
+    const starKey = `${stars}_${policeChasing}`;
+    if (this._cache.starKey !== starKey) {
+      this._cache.starKey = starKey;
+      if (this.$wantedBox) {
+        this.$wantedBox.style.display = stars > 0 ? 'flex' : 'none';
+        this.$wantedBox.classList.toggle('alert', stars > 0 && policeChasing);
+        this.$stars.forEach((starEl, idx) => {
+          starEl.classList.toggle('lit', idx < stars);
+        });
+      }
     }
     if (this.$wanted) {
       const secs = Math.max(1, Math.ceil(p.escapeTimer || 0));
-      if (stars > 0 && policeChasing) {
-        this.$wanted.style.display = 'flex';
-        this.$wanted.textContent = `${p.policeChasingCount || 1} POLICE • CLEAR IN ${secs}s`;
-      } else if (stars > 0) {
-        this.$wanted.style.display = 'flex';
-        this.$wanted.textContent = `EVADING • CLEAR IN ${secs}s`;
-      } else if (activePursuits > 0) {
-        this.$wanted.style.display = 'flex';
-        this.$wanted.textContent = `POLICE CHASING VIOLATOR (${activePursuits})`;
-      } else {
-        this.$wanted.style.display = 'none';
+      let wantedTxt = '';
+      if (stars > 0 && policeChasing) wantedTxt = `${p.policeChasingCount || 1} POLICE • CLEAR IN ${secs}s`;
+      else if (stars > 0) wantedTxt = `EVADING • CLEAR IN ${secs}s`;
+      else if (activePursuits > 0) wantedTxt = `POLICE CHASING VIOLATOR (${activePursuits})`;
+      if (this._cache.wantedTxt !== wantedTxt) {
+        this._cache.wantedTxt = wantedTxt;
+        this.$wanted.style.display = wantedTxt ? 'flex' : 'none';
+        if (wantedTxt) this.$wanted.textContent = wantedTxt;
       }
     }
-    if (modeExtraText) {
-      this.$modeExtra.style.display = 'flex';
-      this.$modeExtra.textContent = modeExtraText;
-    } else {
-      this.$modeExtra.style.display = 'none';
+    if (this._cache.modeExtra !== modeExtraText) {
+      this._cache.modeExtra = modeExtraText;
+      this.$modeExtra.style.display = modeExtraText ? 'flex' : 'none';
+      if (modeExtraText) this.$modeExtra.textContent = modeExtraText;
     }
 
-    this.$speed.textContent = p.speedKmh;
-    this.$gear.textContent = p.gear;
+    this._setText('speed', this.$speed, p.speedKmh);
+    this._setText('gear', this.$gear, p.gear);
     const rpmNorm = Math.min(1, Math.max(0.04, (p.rpm - 800) / 7200));
-    this.$tachoArc.style.strokeDashoffset = String(Math.round(ARC_LEN * (1 - rpmNorm)));
-    this.$tachoArc.style.stroke = rpmNorm > 0.85 ? '#ff2a55' : p.isOverdrive ? '#d946ef' : '#00e5ff';
+    const dashOff = Math.round(ARC_LEN * (1 - rpmNorm));
+    if (this._cache.dashOff !== dashOff) {
+      this._cache.dashOff = dashOff;
+      this.$tachoArc.style.strokeDashoffset = String(dashOff);
+    }
+    const arcColor = rpmNorm > 0.85 ? '#ff2a55' : p.isOverdrive ? '#d946ef' : '#00e5ff';
+    if (this._cache.arcColor !== arcColor) {
+      this._cache.arcColor = arcColor;
+      this.$tachoArc.style.stroke = arcColor;
+    }
 
     const nitroPct = Math.round(p.nitro);
-    this.$nitroFill.style.width = `${nitroPct}%`;
-    this.$nitroLbl.textContent = p.isOverdrive ? 'OVERDRIVE!' : p.nitro >= 68 ? 'NITRO READY [SHIFT]' : 'NITRO [SHIFT]';
-    this.$nitroFill.style.background = p.isOverdrive
+    if (this._cache.nitroPct !== nitroPct) {
+      this._cache.nitroPct = nitroPct;
+      this.$nitroFill.style.width = `${nitroPct}%`;
+    }
+    const nitroLbl = p.isOverdrive ? 'OVERDRIVE!' : p.nitro >= 68 ? 'NITRO READY [SHIFT]' : 'NITRO [SHIFT]';
+    this._setText('nitroLbl', this.$nitroLbl, nitroLbl);
+    const nitroBg = p.isOverdrive
       ? 'linear-gradient(90deg, #a855f7, #ff2a85, #00f0ff)'
       : 'linear-gradient(90deg, #06b6d4, #22d3ee, #a855f7)';
+    if (this._cache.nitroBg !== nitroBg) {
+      this._cache.nitroBg = nitroBg;
+      this.$nitroFill.style.background = nitroBg;
+    }
 
-    this.$driftTotal.textContent = p.driftScore.toLocaleString();
+    if (this._cache.driftScore !== p.driftScore) {
+      this._cache.driftScore = p.driftScore;
+      this.$driftTotal.textContent = p.driftScore.toLocaleString();
+    }
     if (p.activeDriftPoints > 0) {
       const deg = Math.round(Math.abs(p.driftAngle) * (180 / Math.PI));
-      this.$driftActive.style.opacity = '1';
-      this.$driftActive.textContent = p.isDrifting && deg >= 6
+      const dTxt = p.isDrifting && deg >= 6
         ? `DRIFT ${deg}° +${p.activeDriftPoints} ×${p.comboMultiplier}`
         : `+${p.activeDriftPoints} ×${p.comboMultiplier}`;
-    } else {
+      if (this._cache.driftActOp !== '1') { this._cache.driftActOp = '1'; this.$driftActive.style.opacity = '1'; }
+      this._setText('driftAct', this.$driftActive, dTxt);
+    } else if (this._cache.driftActOp !== '0') {
+      this._cache.driftActOp = '0';
       this.$driftActive.style.opacity = '0';
     }
 
-    // Skill Chain / Near-Miss / Air Time Callout Banner
     if (p.calloutTimer > 0) {
-      this.$callout.style.opacity = String(Math.min(1, p.calloutTimer * 2));
-      this.$calloutText.textContent = p.calloutText;
-      this.$calloutText.style.color = p.calloutColor;
-      this.$comboPill.textContent = `×${p.comboMultiplier}`;
-    } else {
+      const cOp = String(Math.min(1, p.calloutTimer * 2).toFixed(2));
+      if (this._cache.callOp !== cOp) { this._cache.callOp = cOp; this.$callout.style.opacity = cOp; }
+      this._setText('callTxt', this.$calloutText, p.calloutText);
+      if (this._cache.callCol !== p.calloutColor) { this._cache.callCol = p.calloutColor; this.$calloutText.style.color = p.calloutColor; }
+      this._setText('combo', this.$comboPill, `×${p.comboMultiplier}`);
+    } else if (this._cache.callOp !== '0') {
+      this._cache.callOp = '0';
       this.$callout.style.opacity = '0';
     }
 
-    // High-speed Vignette & Peripheral Speed Lines
-    const speedAlpha = Math.max(0, Math.min(0.75, (p.speedKmh - 105) / 150));
-    this.$vignette.style.opacity = p.isBoosting ? '0.92' : String(speedAlpha.toFixed(2));
-    this.$vignette.classList.toggle('boosting', p.isBoosting);
-    this.$speedLines.style.opacity = p.isBoosting ? '0.78' : String(Math.max(0, (p.speedKmh - 150) / 130).toFixed(2));
+    const vOp = p.isBoosting ? '0.90' : String(Math.max(0, Math.min(0.72, (p.speedKmh - 105) / 150)).toFixed(2));
+    if (this._cache.vOp !== vOp) { this._cache.vOp = vOp; this.$vignette.style.opacity = vOp; }
+    if (this._cache.boosting !== p.isBoosting) {
+      this._cache.boosting = p.isBoosting;
+      this.$vignette.classList.toggle('boosting', p.isBoosting);
+    }
+    const slOp = p.isBoosting ? '0.72' : String(Math.max(0, (p.speedKmh - 150) / 130).toFixed(2));
+    if (this._cache.slOp !== slOp) { this._cache.slOp = slOp; this.$speedLines.style.opacity = slOp; }
 
-    this.$perfFps.textContent = perf.fps;
-    this.$perfMs.textContent = `${perf.frameTimeMs} ms`;
-    this.$perfCalls.textContent = perf.drawCalls;
-    this.$perfTris.textContent = perf.triangles.toLocaleString();
-    this.$perfTraffic.textContent = trafficCount;
-    this.$perfParticles.textContent = particleCount;
-    this.$basicFps.textContent = perf.basicFps ?? '--';
-    this.$enhFps.textContent = perf.enhancedFps ?? '--';
-    this.$compareBtn.textContent = isBasicComparison ? 'Mode: Basic (Before)' : 'Mode: Enhanced (After)';
+    // Throttle perf monitor text & 2D minimap redraws to cut main-thread work during Nitro
+    if (tick % 15 === 0) {
+      this.$perfFps.textContent = perf.fps;
+      this.$perfMs.textContent = `${perf.frameTimeMs} ms`;
+      this.$perfCalls.textContent = perf.drawCalls;
+      this.$perfTris.textContent = perf.triangles.toLocaleString();
+      this.$perfTraffic.textContent = trafficCount;
+      this.$perfParticles.textContent = particleCount;
+      this.$basicFps.textContent = perf.basicFps ?? '--';
+      this.$enhFps.textContent = perf.enhancedFps ?? '--';
+      this._setText('cmpBtn', this.$compareBtn, isBasicComparison ? 'Mode: Basic (Before)' : 'Mode: Enhanced (After)');
+    }
 
-    this.miniMap.update(car, trafficVehicles, checkpoint);
+    if (tick % 3 === 0) {
+      this.miniMap.update(car, trafficVehicles, checkpoint);
+    }
   }
 }

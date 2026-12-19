@@ -314,14 +314,12 @@ export class CarFactory {
     bodyGroup.name = 'bodyGroup';
     root.add(bodyGroup);
 
-    // Rich clearcoat metallic showroom paint (only 1 player car -> virtually zero GPU cost!)
-    const paintMat = new THREE.MeshPhysicalMaterial({
+    // High-gloss metallic showroom paint (MeshStandardMaterial avoids expensive double-clearcoat pass on iGPUs!)
+    const paintMat = new THREE.MeshStandardMaterial({
       color: paintHex,
-      metalness: 0.82,
-      roughness: 0.16,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      envMapIntensity: 1.65
+      metalness: 0.88,
+      roughness: 0.14,
+      envMapIntensity: 1.75
     });
 
     const carbonMat = getSharedMat('carbon', () => new THREE.MeshStandardMaterial({
@@ -332,14 +330,12 @@ export class CarFactory {
       color: 0x0b0e14, metalness: 0.28, roughness: 0.65
     }));
 
-    const glassMat = getSharedMat('car_glass_v2', () => new THREE.MeshPhysicalMaterial({
+    const glassMat = getSharedMat('car_glass_v2', () => new THREE.MeshStandardMaterial({
       color: 0x050d1a,
-      metalness: 0.25,
-      roughness: 0.04,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      metalness: 0.72,
+      roughness: 0.05,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.70,
       envMapIntensity: 1.85
     }));
 

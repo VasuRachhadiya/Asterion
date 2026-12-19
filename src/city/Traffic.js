@@ -68,7 +68,7 @@ function subdivideStations(stations, stepsBetween = 1) {
 /**
  * Closed 15-point smooth rounded cross-section loft with outward-verified normals.
  */
-function buildSmoothTrafficLoft(rawStations, stepsBetween = 1) {
+function buildSmoothTrafficLoft(rawStations, stepsBetween = 0) {
   const stations = subdivideStations(rawStations, stepsBetween);
   const ringPts = 15;
   const positions = [];
@@ -135,7 +135,7 @@ function makePillar(p1, p2, radius) {
 }
 
 function makeArch(x, y, z, archR, tube) {
-  const g = new THREE.TorusGeometry(archR, tube, 6, 14, Math.PI * 1.04);
+  const g = new THREE.TorusGeometry(archR, tube, 4, 8, Math.PI * 1.04);
   g.rotateY(Math.PI / 2);
   g.rotateX(-0.02);
   g.translate(x, y, z);
@@ -273,13 +273,13 @@ function buildVariantAssets(variant) {
 
   // Paint-matched details merged into body (roof cap, mirror caps, muscle/coupe ducktail)
   const paintParts = [
-    buildSmoothTrafficLoft(bodyStations, 1),
+    buildSmoothTrafficLoft(bodyStations, 0),
     makeBox(roofW, 0.045, roofL, 0, roofY, roofZ)
   ];
   for (const side of [-1, 1]) {
     const my = isVan ? 1.16 : isSUV ? 1.07 : isSport ? 0.70 : 0.80;
     const mz = isVan ? 1.13 : isSUV ? 0.63 : 0.46;
-    const cap = new THREE.SphereGeometry(0.075, 8, 6);
+    const cap = new THREE.SphereGeometry(0.075, 6, 4);
     cap.scale(1.18, 0.56, 0.82);
     cap.translate(side * (trackX + 0.08), my, mz);
     paintParts.push(cap);
@@ -304,16 +304,16 @@ function buildVariantAssets(variant) {
     exParts.push(tip);
   }
 
-  // Merged realistic wheel rim + 5 twin-spokes + steel brake disc (only 2 meshes per wheel!)
+  // Merged realistic wheel rim + 5 twin-spokes (lean 12-seg geometry for high FPS on Intel HD 520!)
   const rimParts = [];
-  const barrel = new THREE.CylinderGeometry(wheelR * 0.69, wheelR * 0.69, wheelW - 0.03, 16, 1, true);
+  const barrel = new THREE.CylinderGeometry(wheelR * 0.69, wheelR * 0.69, wheelW - 0.03, 12, 1, true);
   barrel.rotateZ(Math.PI / 2);
   rimParts.push(barrel);
-  const hub = new THREE.CylinderGeometry(wheelR * 0.18, wheelR * 0.18, wheelW * 0.94, 10);
+  const hub = new THREE.CylinderGeometry(wheelR * 0.18, wheelR * 0.18, wheelW * 0.94, 8);
   hub.rotateZ(Math.PI / 2);
   rimParts.push(hub);
   for (const sideX of [-wheelW * 0.44, wheelW * 0.44]) {
-    const lip = new THREE.TorusGeometry(wheelR * 0.68, 0.016, 6, 18);
+    const lip = new THREE.TorusGeometry(wheelR * 0.68, 0.016, 4, 12);
     lip.rotateY(Math.PI / 2);
     lip.translate(sideX, 0, 0);
     rimParts.push(lip);
@@ -330,20 +330,18 @@ function buildVariantAssets(variant) {
   const hw = wheelW * 0.5;
   const tirePts = [
     new THREE.Vector2(wheelR * 0.69, -hw + 0.016),
-    new THREE.Vector2(wheelR * 0.85, -hw),
     new THREE.Vector2(wheelR, -hw * 0.72),
     new THREE.Vector2(wheelR, hw * 0.72),
-    new THREE.Vector2(wheelR * 0.85, hw),
     new THREE.Vector2(wheelR * 0.69, hw - 0.016),
     new THREE.Vector2(wheelR * 0.69, -hw + 0.016)
   ];
-  const tireGeo = new THREE.LatheGeometry(tirePts, 18);
+  const tireGeo = new THREE.LatheGeometry(tirePts, 12);
   tireGeo.rotateZ(Math.PI / 2);
   tireGeo.computeVertexNormals();
 
   return {
     bodyGeo: mergeParts(paintParts),
-    cabinGeo: buildSmoothTrafficLoft(cabinStations, 1),
+    cabinGeo: buildSmoothTrafficLoft(cabinStations, 0),
     trimGeo: mergeParts(trimParts),
     hlGeo: mergeParts(hlParts),
     exGeo: mergeParts(exParts),

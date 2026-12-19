@@ -156,25 +156,23 @@ export class Roads {
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-           float puddle = noise2D(vWorldPos.xz * 0.055) * 0.68 + noise2D(vWorldPos.xz * 0.17) * 0.32;
-           float pMask = smoothstep(0.46, 0.72, puddle) * uWetness * uEnhanced;
-           // Mirror-slick puddles contrasted against damp stone tarmac
-           roughnessFactor = mix(roughnessFactor * 0.85, 0.045, pMask);`
+           // Fast single-octave puddle noise (4x fewer hash calls per pixel on Intel HD 520!)
+           float puddle = noise2D(vWorldPos.xz * 0.068);
+           float _pMask = smoothstep(0.42, 0.72, puddle) * uWetness * uEnhanced;
+           roughnessFactor = mix(roughnessFactor * 0.85, 0.045, _pMask);`
         )
         .replace(
           '#include <fog_fragment>',
-          `if (uEnhanced > 0.5) {
-             float pd = noise2D(vWorldPos.xz * 0.055) * 0.68 + noise2D(vWorldPos.xz * 0.17) * 0.32;
-             float pm = smoothstep(0.48, 0.74, pd) * uWetness;
+          `if (uEnhanced > 0.5 && _pMask > 0.02) {
              vec2 cell = fract(vWorldPos.xz * 0.65) - 0.5;
              float rSeed = hash21(floor(vWorldPos.xz * 0.65));
              float rLife = fract(uTime * 1.4 + rSeed * 6.28);
              float ring = smoothstep(0.06, 0.0, abs(length(cell) - rLife * 0.42)) * (1.0 - rLife) * uRain;
-             float patchX = pow(max(0.0, sin(vWorldPos.x * 0.052 + 0.8)), 14.0);
-             float patchZ = pow(max(0.0, sin(vWorldPos.z * 0.052)), 14.0);
-             vec3 refl = vec3(0.0, 0.72, 1.0) * patchX * 0.24 + vec3(1.0, 0.16, 0.55) * patchZ * 0.18;
+             float sx = max(0.0, sin(vWorldPos.x * 0.052 + 0.8)); sx *= sx; sx *= sx; sx *= sx;
+             float sz = max(0.0, sin(vWorldPos.z * 0.052)); sz *= sz; sz *= sz; sz *= sz;
+             vec3 refl = vec3(0.0, 0.72, 1.0) * sx * 0.24 + vec3(1.0, 0.16, 0.55) * sz * 0.18;
              refl += vec3(0.55, 0.82, 1.0) * ring * 0.55;
-             gl_FragColor.rgb += refl * pm;
+             gl_FragColor.rgb += refl * _pMask;
            }
            #include <fog_fragment>`
         );
@@ -216,10 +214,10 @@ export class Roads {
 
           vec3 col = mix(deep, mid, shimmer * 0.65);
           if (uEnhanced > 0.5) {
-            float bandC = pow(max(0.0, sin(vWorldPos.z * 0.032)), 10.0);
-            float bandM = pow(max(0.0, cos(vWorldPos.z * 0.044 + 1.2)), 12.0);
-            col += vec3(0.0, 0.62, 0.95) * shimmer * (0.24 + bandC * 0.34);
-            col += vec3(1.0, 0.18, 0.55) * shimmer * bandM * 0.24;
+            float sC = max(0.0, sin(vWorldPos.z * 0.032)); sC *= sC; sC *= sC; sC *= sC;
+            float sM = max(0.0, cos(vWorldPos.z * 0.044 + 1.2)); sM *= sM; sM *= sM; sM *= sM;
+            col += vec3(0.0, 0.62, 0.95) * shimmer * (0.24 + sC * 0.34);
+            col += vec3(1.0, 0.18, 0.55) * shimmer * sM * 0.24;
             col += vec3(0.65, 0.85, 1.0) * foam;
           }
           gl_FragColor = vec4(col, 1.0);
@@ -397,7 +395,7 @@ export class Roads {
   }
 
   _buildBridges() {
-    const segs = 64;
+    const segs = 48;
     const bridgeW = 18;
     const stepX = (BRIDGE_HALF_SPAN * 2) / segs;
 

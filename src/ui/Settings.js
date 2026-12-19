@@ -8,7 +8,7 @@ export const GRAPHICS_PRESETS = {
   },
   medium: {
     label: 'Medium (60 FPS Balanced)',
-    pixelRatio: 0.92,
+    pixelRatio: 0.88,
     trafficCount: 34,
     pedestrianCount: 54,
     headlights: true
