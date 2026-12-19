@@ -26,6 +26,7 @@ export class HUD {
         <div class="hud-pill"><span class="hud-lbl">CAMERA [C]</span><span id="hud-camera">Chase</span></div>
         <div class="hud-pill"><span class="hud-lbl">LIGHTS [L]</span><span id="hud-lights">LOW</span></div>
         <div class="hud-pill"><span class="hud-lbl">MODE</span><span id="hud-mode">Free Roam</span></div>
+        <div class="hud-pill mode-extra" id="hud-wanted" style="display:none;"></div>
         <div class="hud-pill mode-extra" id="hud-mode-extra" style="display:none;"></div>
       </div>
 
@@ -97,6 +98,7 @@ export class HUD {
     this.$camera = this.el.querySelector('#hud-camera');
     this.$lights = this.el.querySelector('#hud-lights');
     this.$mode = this.el.querySelector('#hud-mode');
+    this.$wanted = this.el.querySelector('#hud-wanted');
     this.$modeExtra = this.el.querySelector('#hud-mode-extra');
     this.$vignette = this.el.querySelector('#speed-vignette');
     this.$speedLines = this.el.querySelector('#speed-lines');
@@ -151,7 +153,7 @@ export class HUD {
     this.$perfPanel.style.display = visible ? 'block' : 'none';
   }
 
-  update({ car, weatherLabel, cameraLabel, modeLabel, modeExtraText, isBasicComparison, perf, trafficCount, particleCount, trafficVehicles, checkpoint }) {
+  update({ car, weatherLabel, cameraLabel, modeLabel, modeExtraText, isBasicComparison, policeChasing, activePursuits, perf, trafficCount, particleCount, trafficVehicles, checkpoint }) {
     const p = car.physics;
     this.$car.textContent = car.spec.name;
     this.$district.textContent = getDistrictAt(p.x, p.z);
@@ -160,6 +162,17 @@ export class HUD {
     if (this.$lights) this.$lights.textContent = (car.headlightMode || 'low').toUpperCase();
     this.$mode.textContent = modeLabel;
 
+    if (this.$wanted) {
+      if (policeChasing) {
+        this.$wanted.style.display = 'flex';
+        this.$wanted.textContent = '★ WANTED — POLICE PURSUIT!';
+      } else if (activePursuits > 0) {
+        this.$wanted.style.display = 'flex';
+        this.$wanted.textContent = `POLICE CHASING VIOLATOR (${activePursuits})`;
+      } else {
+        this.$wanted.style.display = 'none';
+      }
+    }
     if (modeExtraText) {
       this.$modeExtra.style.display = 'flex';
       this.$modeExtra.textContent = modeExtraText;

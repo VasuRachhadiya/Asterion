@@ -7,7 +7,8 @@ import {
   CENTRAL_PARK,
   getRiverCenterX,
   getDistrictAt,
-  isOnRoadOrWaterOrPark
+  isOnRoadOrWaterOrPark,
+  getIntersectionLight
 } from './CityLayout.js';
 
 function createFacadeTexture(style) {
@@ -188,8 +189,12 @@ export class Buildings {
 
     this.neonMeshes = [];
     this.lampHeadMat = new THREE.MeshBasicMaterial({ color: 0xffe8c2 });
-    this.sigRedMat = new THREE.MeshBasicMaterial({ color: 0x330810 });
-    this.sigGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    this.sigZRed = new THREE.MeshBasicMaterial({ color: 0x330810 });
+    this.sigZYel = new THREE.MeshBasicMaterial({ color: 0x332605 });
+    this.sigZGrn = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    this.sigXRed = new THREE.MeshBasicMaterial({ color: 0xff2233 });
+    this.sigXYel = new THREE.MeshBasicMaterial({ color: 0x332605 });
+    this.sigXGrn = new THREE.MeshBasicMaterial({ color: 0x0a2e18 });
     this.beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2244 });
 
     this._buildCityBlocks();
@@ -445,49 +450,79 @@ export class Buildings {
     this.group.add(poleInst);
     this.group.add(headInst);
 
-    // Intersection Traffic Signals with live Red / Green heads
+    // Synchronized 4-Way Overhead Intersection Traffic Signals (N-S vs E-W Red/Yellow/Green!)
     const sigPos = [];
     for (const ix of MAJOR_ROADS_X) {
       for (const iz of MAJOR_ROADS_Z) {
         if (Math.abs(ix - getRiverCenterX(iz)) < BRIDGE_HALF_SPAN) continue;
-        sigPos.push({ x: ix + 10.5, z: iz + 10.5 });
+        // Two opposite corners per intersection with horizontal overhead mast arms
+        sigPos.push({ x: ix + 10.6, z: iz + 10.6, rotY: 0 });
+        sigPos.push({ x: ix - 10.6, z: iz - 10.6, rotY: Math.PI });
       }
     }
 
-    const sigPostGeo = new THREE.CylinderGeometry(0.10, 0.12, 4.8, 6);
-    sigPostGeo.translate(0, 2.4, 0);
+    const sigPostGeo = new THREE.CylinderGeometry(0.11, 0.14, 6.2, 6);
+    sigPostGeo.translate(0, 3.1, 0);
     const sigPostInst = new THREE.InstancedMesh(sigPostGeo, poleMat, sigPos.length);
 
-    const housingGeo = new THREE.BoxGeometry(0.55, 1.35, 0.48);
-    const housingInst = new THREE.InstancedMesh(housingGeo, poleMat, sigPos.length);
+    const armGeo = new THREE.BoxGeometry(7.2, 0.16, 0.16);
+    armGeo.translate(-3.6, 5.95, 0);
+    const armInst = new THREE.InstancedMesh(armGeo, poleMat, sigPos.length);
+
+    const housingGeo = new THREE.BoxGeometry(0.56, 1.65, 0.56);
+    const housingInst = new THREE.InstancedMesh(housingGeo, poleMat, sigPos.length * 2);
 
     const bulbGeo = new THREE.SphereGeometry(0.18, 6, 6);
-    const redInst = new THREE.InstancedMesh(bulbGeo, this.sigRedMat, sigPos.length);
-    const greenInst = new THREE.InstancedMesh(bulbGeo, this.sigGreenMat, sigPos.length);
+    const zRedInst = new THREE.InstancedMesh(bulbGeo, this.sigZRed, sigPos.length);
+    const zYelInst = new THREE.InstancedMesh(bulbGeo, this.sigZYel, sigPos.length);
+    const zGrnInst = new THREE.InstancedMesh(bulbGeo, this.sigZGrn, sigPos.length);
+    const xRedInst = new THREE.InstancedMesh(bulbGeo, this.sigXRed, sigPos.length);
+    const xYelInst = new THREE.InstancedMesh(bulbGeo, this.sigXYel, sigPos.length);
+    const xGrnInst = new THREE.InstancedMesh(bulbGeo, this.sigXGrn, sigPos.length);
 
     sigPos.forEach((s, i) => {
+      const sign = s.rotY === 0 ? 1 : -1;
       dummy.position.set(s.x, 0, s.z);
-      dummy.rotation.set(0, 0, 0);
+      dummy.rotation.set(0, s.rotY, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       sigPostInst.setMatrixAt(i, dummy.matrix);
+      armInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(s.x, 4.9, s.z);
+      // Z-axis (N-S) signal head on overhead arm
+      const hx = s.x - sign * 4.5;
+      const hz = s.z;
+      dummy.position.set(hx, 5.2, hz);
+      dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
-      housingInst.setMatrixAt(i, dummy.matrix);
+      housingInst.setMatrixAt(i * 2, dummy.matrix);
 
-      dummy.position.set(s.x, 5.25, s.z + 0.22);
+      dummy.position.set(hx, 5.65, hz + sign * 0.28);
       dummy.updateMatrix();
-      redInst.setMatrixAt(i, dummy.matrix);
+      zRedInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(hx, 5.20, hz + sign * 0.28);
+      dummy.updateMatrix();
+      zYelInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(hx, 4.75, hz + sign * 0.28);
+      dummy.updateMatrix();
+      zGrnInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(s.x, 4.55, s.z + 0.22);
+      // X-axis (E-W) signal head mounted on corner pole
+      dummy.position.set(s.x, 4.6, s.z);
       dummy.updateMatrix();
-      greenInst.setMatrixAt(i, dummy.matrix);
+      housingInst.setMatrixAt(i * 2 + 1, dummy.matrix);
+
+      dummy.position.set(s.x + sign * 0.28, 5.05, s.z);
+      dummy.updateMatrix();
+      xRedInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(s.x + sign * 0.28, 4.60, s.z);
+      dummy.updateMatrix();
+      xYelInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(s.x + sign * 0.28, 4.15, s.z);
+      dummy.updateMatrix();
+      xGrnInst.setMatrixAt(i, dummy.matrix);
     });
-    this.group.add(sigPostInst);
-    this.group.add(housingInst);
-    this.group.add(redInst);
-    this.group.add(greenInst);
+    this.group.add(sigPostInst, armInst, housingInst, zRedInst, zYelInst, zGrnInst, xRedInst, xYelInst, xGrnInst);
   }
 
   _buildTreesAndParkFoliage() {
@@ -548,9 +583,14 @@ export class Buildings {
     const beaconOn = Math.sin(time * 2.8) > 0.35;
     this.beaconMat.color.setHex(beaconOn ? 0xff2244 : 0x33050c);
 
-    // Cycle intersection traffic signals (12s green / 12s red)
-    const greenPhase = Math.floor(time / 12) % 2 === 0;
-    this.sigGreenMat.color.setHex(greenPhase ? 0x22c55e : 0x0a2e18);
-    this.sigRedMat.color.setHex(greenPhase ? 0x330810 : 0xff2233);
+    // Cycle synchronized 4-way intersection traffic signals (N-S vs E-W Red/Yellow/Green)
+    const zState = getIntersectionLight('z', time);
+    const xState = getIntersectionLight('x', time);
+    this.sigZRed.color.setHex(zState === 'red' ? 0xff2233 : 0x330810);
+    this.sigZYel.color.setHex(zState === 'yellow' ? 0xfacc15 : 0x332605);
+    this.sigZGrn.color.setHex(zState === 'green' ? 0x22c55e : 0x0a2e18);
+    this.sigXRed.color.setHex(xState === 'red' ? 0xff2233 : 0x330810);
+    this.sigXYel.color.setHex(xState === 'yellow' ? 0xfacc15 : 0x332605);
+    this.sigXGrn.color.setHex(xState === 'green' ? 0x22c55e : 0x0a2e18);
   }
 }

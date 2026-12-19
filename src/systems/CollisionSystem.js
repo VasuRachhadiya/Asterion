@@ -241,9 +241,11 @@ export class CollisionSystem {
       }
     }
 
-    // 4. Dynamic traffic vehicles
+    // 5. Realistic Inelastic Car-to-Car Crash Physics (no pinball throwing!)
+    let crashContact = null;
     if (trafficVehicles) {
-      const carRadius = 2.0;
+      const carRadius = 2.05;
+      const m1 = car.spec?.mass || 1350;
       for (let i = 0; i < trafficVehicles.length; i++) {
         const t = trafficVehicles[i];
         if (!t.visible) continue;
@@ -256,23 +258,57 @@ export class CollisionSystem {
           const nx = dx / dist;
           const nz = dz / dist;
           const overlap = minDist - dist;
-          p.x += nx * overlap * 0.7;
-          p.z += nz * overlap * 0.7;
-          t.x -= nx * overlap * 0.3;
-          t.z -= nz * overlap * 0.3;
+          const m2 = t.mass || 1450;
+          const totalM = m1 + m2;
+          const r1 = m2 / totalM; // lighter vehicle separates more
+          const r2 = m1 / totalM;
 
-          const vn = p.vx * nx + p.vz * nz;
-          if (vn < 0) {
-            p.notifyCollision?.(Math.abs(vn));
-            p.vx -= 1.2 * vn * nx;
-            p.vz -= 1.2 * vn * nz;
+          p.x += nx * overlap * r1;
+          p.z += nz * overlap * r1;
+          t.x -= nx * overlap * r2;
+          t.z -= nz * overlap * r2;
+
+          // Traffic car current world velocity
+          const tvx = t.crashedTimer > 0 ? t.crashVx : (t.axis === 'x' ? t.dir * t.speed : 0);
+          const tvz = t.crashedTimer > 0 ? t.crashVz : (t.axis === 'z' ? t.dir * t.speed : 0);
+
+          // Relative velocity along contact normal
+          const rvx = p.vx - tvx;
+          const rvz = p.vz - tvz;
+          const velAlongNormal = rvx * nx + rvz * nz;
+
+          if (velAlongNormal < 0) {
+            const impactSpeed = Math.abs(velAlongNormal);
+            // Low restitution (e = 0.18) -> heavy realistic metal crunch, NOT pinball bounce!
+            const e = 0.18;
+            const j = (-(1 + e) * velAlongNormal) / (1 / m1 + 1 / m2);
+            const impX = j * nx;
+            const impZ = j * nz;
+
+            // Player absorbs realistic momentum transfer & scrape damping
+            p.vx += impX / m1;
+            p.vz += impZ / m1;
+            p.vx *= 0.86;
+            p.vz *= 0.86;
+
+            // Struck traffic car absorbs knockback slide + spin + crash stop state!
+            t.crashVx = tvx - impX / m2;
+            t.crashVz = tvz - impZ / m2;
+            t.crashYawVel = (nx * rvz - nz * rvx) * 0.08;
+            t.crashedTimer = Math.max(t.crashedTimer || 0, impactSpeed > 8 ? 4.2 : 2.2);
+            t.speed = 0;
+
+            p.notifyCollision?.(impactSpeed);
+            if (impactSpeed > 4.5) {
+              crashContact = { x: (p.x + t.x) * 0.5, y: p.y + 0.75, z: (p.z + t.z) * 0.5, intensity: Math.min(1, impactSpeed / 25) };
+            }
           }
-          t.speed *= 0.3;
           collided = true;
         }
       }
     }
 
+    this.lastCrashContact = crashContact;
     return collided;
   }
 }

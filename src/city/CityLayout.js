@@ -30,6 +30,23 @@ export function getRiverHalfWidth() {
 }
 
 /**
+ * Shared 4-way synchronized traffic light phase for all major intersections.
+ * axis: 'z' (North-South) | 'x' (East-West)
+ * Returns 'green' | 'yellow' | 'red'.
+ */
+export function getIntersectionLight(axis, time) {
+  const cycle = ((time % 16) + 16) % 16;
+  if (axis === 'z') {
+    if (cycle < 6.5) return 'green';
+    if (cycle < 8.0) return 'yellow';
+    return 'red';
+  }
+  if (cycle >= 8.0 && cycle < 14.5) return 'green';
+  if (cycle >= 14.5) return 'yellow';
+  return 'red';
+}
+
+/**
  * Returns the district name at world coordinates (x, z).
  */
 export function getDistrictAt(x, z) {

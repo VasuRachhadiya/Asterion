@@ -175,6 +175,8 @@ export class Game {
         modeLabel: this._getModeLabel(),
         modeExtraText,
         isBasicComparison: this.settings.comparisonBasic,
+        policeChasing: this.world.city.traffic.policeChasingPlayer,
+        activePursuits: this.world.city.traffic.activePursuitCount,
         perf: this.perf,
         trafficCount: this.world.city.traffic.activeCount,
         particleCount: this.world.weather.getParticleCount(),

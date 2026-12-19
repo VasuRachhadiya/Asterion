@@ -63,6 +63,39 @@ export class World {
       this.skidMesh.setMatrixAt(i, this._skidDummy.matrix);
     }
     this.scene.add(this.skidMesh);
+
+    // Lightweight 36-particle Golden Metallic Crash Spark Pool
+    this.sparkCount = 36;
+    this.sparkPos = new Float32Array(this.sparkCount * 3);
+    this.sparkVel = new Float32Array(this.sparkCount * 3);
+    this.sparkLife = new Float32Array(this.sparkCount);
+    const sparkGeo = new THREE.BufferGeometry();
+    sparkGeo.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3));
+    const sparkMat = new THREE.PointsMaterial({
+      color: 0xffd166,
+      size: 0.38,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    this.sparkPoints = new THREE.Points(sparkGeo, sparkMat);
+    this.sparkPoints.frustumCulled = false;
+    this.scene.add(this.sparkPoints);
+  }
+
+  _spawnSparks(cx, cy, cz, intensity = 0.8) {
+    for (let i = 0; i < this.sparkCount; i++) {
+      this.sparkPos[i * 3] = cx + (Math.random() - 0.5) * 0.5;
+      this.sparkPos[i * 3 + 1] = cy + (Math.random() - 0.5) * 0.3;
+      this.sparkPos[i * 3 + 2] = cz + (Math.random() - 0.5) * 0.5;
+      const a = Math.random() * Math.PI * 2;
+      const sp = (4 + Math.random() * 11) * intensity;
+      this.sparkVel[i * 3] = Math.cos(a) * sp;
+      this.sparkVel[i * 3 + 1] = 2.5 + Math.random() * 6.5 * intensity;
+      this.sparkVel[i * 3 + 2] = Math.sin(a) * sp;
+      this.sparkLife[i] = 0.25 + Math.random() * 0.35;
+    }
   }
 
   spawnCar(carId, paintHex) {
@@ -151,6 +184,25 @@ export class World {
     this.playerCar.physics.update(dt, inputControl, getGroundHeight, gripMul);
     const trainBox = this.city.landmarks?.getTrainBounds?.();
     this.collisionSystem.resolve(this.playerCar, this.city.traffic.vehicles, trainBox ? [trainBox] : null);
+    if (this.collisionSystem.lastCrashContact) {
+      const cc = this.collisionSystem.lastCrashContact;
+      this._spawnSparks(cc.x, cc.y, cc.z, cc.intensity);
+    }
+    // Update spark particles
+    let sparksActive = false;
+    for (let i = 0; i < this.sparkCount; i++) {
+      if (this.sparkLife[i] > 0) {
+        this.sparkLife[i] -= dt;
+        this.sparkVel[i * 3 + 1] -= 18 * dt;
+        this.sparkPos[i * 3] += this.sparkVel[i * 3] * dt;
+        this.sparkPos[i * 3 + 1] += this.sparkVel[i * 3 + 1] * dt;
+        this.sparkPos[i * 3 + 2] += this.sparkVel[i * 3 + 2] * dt;
+        sparksActive = true;
+      } else {
+        this.sparkPos[i * 3 + 1] = -999;
+      }
+    }
+    if (sparksActive) this.sparkPoints.geometry.attributes.position.needsUpdate = true;
     this.playerCar.physics.checkNearMisses(this.city.traffic.vehicles, time);
     this.playerCar.syncVisuals(dt);
 
