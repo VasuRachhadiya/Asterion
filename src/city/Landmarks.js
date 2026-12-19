@@ -140,9 +140,25 @@ export class Landmarks {
       showUmbrella: false
     });
     rig.mesh.position.set(x, 0, z);
-    rig.mesh.rotation.y = (seed % 8) * (Math.PI / 4);
+    const homeRotY = (seed % 8) * (Math.PI / 4);
+    rig.mesh.rotation.y = homeRotY;
     this.group.add(rig.mesh);
-    this.peopleRigs.push(rig);
+    this.peopleRigs.push({
+      rig,
+      homeX: x,
+      homeZ: z,
+      homeRotY,
+      x,
+      y: 0,
+      z,
+      launched: false,
+      launchTimer: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      spinX: 0,
+      spinZ: 0
+    });
   }
 
   _buildHospital(cx, cz) {
@@ -409,7 +425,8 @@ export class Landmarks {
     );
     cPlinth.position.set(mx, 0.7, mz);
     this.group.add(cPlinth);
-    this._addBoxCollider(mx, mz, 22, 22);
+    // Exact circular stone plinth collider matching outer 12.2m radius
+    this.collisionSystem.addStaticCylinder(mx, mz, 12.2);
 
     this.carousel = new THREE.Group();
     this.carousel.position.set(mx, 1.4, mz);
@@ -556,7 +573,7 @@ export class Landmarks {
     };
   }
 
-  update(dt, time) {
+  update(dt, time, playerCar = null) {
     const phase = Math.floor(time * 5) % 2 === 0;
     for (const fl of this.flashLights) {
       fl.red.visible = phase;
@@ -574,9 +591,70 @@ export class Landmarks {
       }
     }
 
-    // Animate all landmark NPCs (police, EMTs, students, shoppers, park visitors)
+    // Animate & collide ALL landmark NPCs (police, EMTs, students, shoppers, carnival visitors)
+    const carP = playerCar?.physics;
+    const carSpeed = carP ? Math.hypot(carP.vx, carP.vz) : 0;
     for (let i = 0; i < this.peopleRigs.length; i++) {
-      PersonFactory.animate(this.peopleRigs[i], time, false);
+      const p = this.peopleRigs[i];
+      if (p.launched) {
+        p.launchTimer -= dt;
+        p.vy -= 22.0 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.rig.mesh.rotation.x += p.spinX * dt;
+        p.rig.mesh.rotation.z += p.spinZ * dt;
+
+        if (p.y <= 0) {
+          p.y = 0;
+          if (Math.abs(p.vy) > 2.2) {
+            p.vy = -p.vy * 0.34;
+            p.vx *= 0.68;
+            p.vz *= 0.68;
+            p.spinX *= 0.6;
+            p.spinZ *= 0.6;
+          } else {
+            p.vy = 0;
+            p.vx *= 0.85;
+            p.vz *= 0.85;
+          }
+        }
+        p.rig.mesh.position.set(p.x, p.y, p.z);
+        if (p.launchTimer <= 0) {
+          p.launched = false;
+          p.x = p.homeX;
+          p.y = 0;
+          p.z = p.homeZ;
+          p.rig.mesh.position.set(p.homeX, 0, p.homeZ);
+          p.rig.mesh.rotation.set(0, p.homeRotY, 0);
+        }
+        continue;
+      }
+
+      if (carP && carP.y < 2.6 && carSpeed > 1.0) {
+        const dx = p.x - carP.x;
+        const dz = p.z - carP.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < 5.0) {
+          const dist = Math.sqrt(distSq) || 0.1;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          const power = Math.min(34, Math.max(9.5, carSpeed * 1.45));
+          p.launched = true;
+          p.launchTimer = 6.5;
+          p.vx = carP.vx * 1.2 + nx * (power * 0.45);
+          p.vz = carP.vz * 1.2 + nz * (power * 0.45);
+          p.vy = 9.0 + Math.min(18, carSpeed * 0.36);
+          p.spinX = (i % 2 === 0 ? 1 : -1) * 11;
+          p.spinZ = (i % 3 === 0 ? 1 : -1) * 9;
+          carP.justCollided = Math.max(carP.justCollided || 0, 0.28);
+          carP.addWantedHeat?.(1.0);
+          carP.triggerCallout?.('LAUNCHED! +150', '#ff2a85', 150, true);
+          continue;
+        }
+      }
+
+      PersonFactory.animate(p.rig, time, false);
     }
 
     if (this.trainGroup) {

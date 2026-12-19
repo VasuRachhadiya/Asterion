@@ -602,6 +602,8 @@ export class Buildings {
       dummy.updateMatrix();
       trunkInst.setMatrixAt(i, dummy.matrix);
       crownInst.setMatrixAt(i, dummy.matrix);
+      // Solid cylindrical collider for every Central Park & neighborhood tree trunk!
+      this.collisionSystem?.addStaticCylinder(t.x, t.z, 0.44 * t.scale);
     });
     this.group.add(trunkInst);
     this.group.add(crownInst);

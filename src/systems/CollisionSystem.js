@@ -10,6 +10,7 @@ import {
 export class CollisionSystem {
   constructor() {
     this.staticBoxes = [];
+    this.staticCylinders = [];
     this._addBridgeStructures();
   }
 
@@ -35,10 +36,15 @@ export class CollisionSystem {
     this.staticBoxes.push({ minX, maxX, minZ, maxZ });
   }
 
+  addStaticCylinder(x, z, radius) {
+    this.staticCylinders.push({ x, z, radius });
+  }
+
   resolve(car, trafficVehicles, dynamicBoxes = null) {
     const p = car.physics;
     const radius = 1.65;
     let collided = false;
+    let crashContact = null;
 
     // 1. World perimeter walls
     const limit = WORLD_HALF_SIZE - 10;
@@ -215,7 +221,7 @@ export class CollisionSystem {
       }
     }
 
-    // 4. Static building AABBs
+    // 4. Static building, fence, parked-vehicle & signal-post AABBs (with deep-penetration face push-out)
     for (let i = 0; i < this.staticBoxes.length; i++) {
       const b = this.staticBoxes[i];
       const closestX = Math.max(b.minX, Math.min(p.x, b.maxX));
@@ -225,27 +231,74 @@ export class CollisionSystem {
       const distSq = dx * dx + dz * dz;
 
       if (distSq < radius * radius) {
-        const dist = Math.sqrt(distSq) || 0.001;
-        const nx = dx / dist;
-        const nz = dz / dist;
-        const overlap = radius - dist;
+        let nx, nz, overlap;
+        if (distSq < 0.0001) {
+          const dl = Math.abs(p.x - b.minX);
+          const dr = Math.abs(b.maxX - p.x);
+          const dt = Math.abs(p.z - b.minZ);
+          const db = Math.abs(b.maxZ - p.z);
+          const m = Math.min(dl, dr, dt, db);
+          if (m === dl) { nx = -1; nz = 0; overlap = dl + radius; }
+          else if (m === dr) { nx = 1; nz = 0; overlap = dr + radius; }
+          else if (m === dt) { nx = 0; nz = -1; overlap = dt + radius; }
+          else { nx = 0; nz = 1; overlap = db + radius; }
+        } else {
+          const dist = Math.sqrt(distSq);
+          nx = dx / dist;
+          nz = dz / dist;
+          overlap = radius - dist;
+        }
         p.x += nx * overlap;
         p.z += nz * overlap;
 
         const vn = p.vx * nx + p.vz * nz;
         if (vn < 0) {
-          p.notifyCollision?.(Math.abs(vn));
+          const impact = Math.abs(vn);
+          p.notifyCollision?.(impact);
           p.vx -= 1.35 * vn * nx;
           p.vz -= 1.35 * vn * nz;
           p.vx *= 0.85;
           p.vz *= 0.85;
+          if (impact > 9.0) {
+            crashContact = { x: closestX, y: p.y + 0.72, z: closestZ, intensity: Math.min(1, impact / 24) };
+          }
+        }
+        collided = true;
+      }
+    }
+
+    // 4b. Static circular objects (Central Park & neighborhood tree trunks, Carousel stone plinth)
+    for (let i = 0; i < this.staticCylinders.length; i++) {
+      const c = this.staticCylinders[i];
+      const dx = p.x - c.x;
+      const dz = p.z - c.z;
+      const minDist = radius + c.radius;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq) || 0.001;
+        const nx = dx / dist;
+        const nz = dz / dist;
+        const overlap = minDist - dist;
+        p.x += nx * overlap;
+        p.z += nz * overlap;
+
+        const vn = p.vx * nx + p.vz * nz;
+        if (vn < 0) {
+          const impact = Math.abs(vn);
+          p.notifyCollision?.(impact);
+          p.vx -= 1.35 * vn * nx;
+          p.vz -= 1.35 * vn * nz;
+          p.vx *= 0.84;
+          p.vz *= 0.84;
+          if (impact > 8.0) {
+            crashContact = { x: c.x + nx * c.radius, y: p.y + 0.72, z: c.z + nz * c.radius, intensity: Math.min(1, impact / 22) };
+          }
         }
         collided = true;
       }
     }
 
     // 5. Realistic Inelastic Car-to-Car Crash Physics (no pinball throwing!)
-    let crashContact = null;
     if (trafficVehicles) {
       const carRadius = 2.05;
       const m1 = car.spec?.mass || 1350;

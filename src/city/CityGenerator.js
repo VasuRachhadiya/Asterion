@@ -25,7 +25,7 @@ export class CityGenerator {
   update(dt, time, playerCar, isRaining = true) {
     this.roads.update(time);
     this.buildings.update(time, dt, playerCar, this.roads);
-    this.landmarks.update(dt, time);
+    this.landmarks.update(dt, time, playerCar);
     this.traffic.update(dt, playerCar, time);
     this.pedestrians.update(dt, time, playerCar, isRaining);
   }
