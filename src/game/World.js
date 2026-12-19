@@ -124,6 +124,7 @@ export class World {
    */
   resetPlayerCar(toOrigin = false) {
     if (toOrigin) {
+      this.city.resetProps?.();
       this.playerCar.physics.reset(0, -100, -Math.PI / 2);
       this.playerCar.syncVisuals(0.016);
       return;
@@ -234,6 +235,11 @@ export class World {
 
     const isRaining = this.weather.getRainIntensity() > 0.05 && !this.weather.isBasicComparison;
     this.city.update(dt, time, this.playerCar, isRaining);
+    if (this.city.buildings.lastPoleHit) {
+      const ph = this.city.buildings.lastPoleHit;
+      this._spawnSparks(ph.x, ph.y, ph.z, ph.intensity);
+      this.sparkPoints.geometry.attributes.position.needsUpdate = true;
+    }
     this.weather.update(dt, time, p.x, p.z, p.vx, p.vz);
   }
 }

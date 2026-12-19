@@ -715,8 +715,24 @@ export class Roads {
       }
     }
     this.lampPools = new THREE.InstancedMesh(geo, mat, matrices.length);
+    this._lampPoolBaseMatrices = matrices;
+    this._lampPoolHiddenMatrix = new THREE.Matrix4().makeTranslation(0, -999, 0);
     matrices.forEach((m, i) => this.lampPools.setMatrixAt(i, m));
     this.group.add(this.lampPools);
+  }
+
+  setLampPoolVisible(index, visible) {
+    if (!this.lampPools || !this._lampPoolBaseMatrices || index < 0 || index >= this._lampPoolBaseMatrices.length) return;
+    this.lampPools.setMatrixAt(index, visible ? this._lampPoolBaseMatrices[index] : this._lampPoolHiddenMatrix);
+    this.lampPools.instanceMatrix.needsUpdate = true;
+  }
+
+  resetLampPools() {
+    if (!this.lampPools || !this._lampPoolBaseMatrices) return;
+    for (let i = 0; i < this._lampPoolBaseMatrices.length; i++) {
+      this.lampPools.setMatrixAt(i, this._lampPoolBaseMatrices[i]);
+    }
+    this.lampPools.instanceMatrix.needsUpdate = true;
   }
 
   setComparisonMode(isBasic) {

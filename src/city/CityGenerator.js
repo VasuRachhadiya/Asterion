@@ -18,9 +18,13 @@ export class CityGenerator {
     this.buildings.setComparisonMode(isBasic);
   }
 
+  resetProps() {
+    this.buildings.resetStreetLamps(this.roads);
+  }
+
   update(dt, time, playerCar, isRaining = true) {
     this.roads.update(time);
-    this.buildings.update(time);
+    this.buildings.update(time, dt, playerCar, this.roads);
     this.landmarks.update(dt, time);
     this.traffic.update(dt, playerCar, time);
     this.pedestrians.update(dt, time, playerCar, isRaining);

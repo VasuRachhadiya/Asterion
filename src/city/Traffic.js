@@ -295,28 +295,45 @@ export class Traffic {
   }
 
   _recycleNearPlayer(v, px, pz) {
-    const pickNS = Math.random() < 0.6;
-    const dir = Math.random() < 0.5 ? 1 : -1;
-    if (pickNS) {
-      let bestX = MAJOR_ROADS_X[0];
-      let bestD = Infinity;
-      for (const rx of MAJOR_ROADS_X) {
-        const d = Math.abs(rx - (px + (Math.random() - 0.5) * 260));
-        if (d < bestD) { bestD = d; bestX = rx; }
+    let bestX = v.x;
+    let bestZ = v.z;
+    let bestAxis = 'z';
+    let bestDir = 1;
+    let bestLine = MAJOR_ROADS_X[0];
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const pickNS = Math.random() < 0.6;
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      let cx, cz, axis, roadLine;
+      if (pickNS) {
+        roadLine = MAJOR_ROADS_X[0];
+        let bestD = Infinity;
+        for (const rx of MAJOR_ROADS_X) {
+          const d = Math.abs(rx - (px + (Math.random() - 0.5) * 260));
+          if (d < bestD) { bestD = d; roadLine = rx; }
+        }
+        axis = 'z';
+        cx = roadLine + (dir > 0 ? -4.5 : 4.5);
+        cz = Math.max(-680, Math.min(680, pz + (Math.random() < 0.5 ? 1 : -1) * (120 + Math.random() * 145)));
+      } else {
+        roadLine = BRIDGE_ZS[Math.floor(Math.random() * BRIDGE_ZS.length)];
+        axis = 'x';
+        cz = roadLine + (dir > 0 ? 4.5 : -4.5);
+        cx = Math.max(-680, Math.min(680, px + (Math.random() < 0.5 ? 1 : -1) * (120 + Math.random() * 145)));
       }
-      v.axis = 'z';
-      v.dir = dir;
-      v.roadLine = bestX;
-      v.x = bestX + (dir > 0 ? -4.5 : 4.5);
-      v.z = Math.max(-680, Math.min(680, pz + (Math.random() < 0.5 ? 1 : -1) * (130 + Math.random() * 140)));
-    } else {
-      const bz = BRIDGE_ZS[Math.floor(Math.random() * BRIDGE_ZS.length)];
-      v.axis = 'x';
-      v.dir = dir;
-      v.roadLine = bz;
-      v.z = bz + (dir > 0 ? 4.5 : -4.5);
-      v.x = Math.max(-680, Math.min(680, px + (Math.random() < 0.5 ? 1 : -1) * (130 + Math.random() * 140)));
+      bestX = cx; bestZ = cz; bestAxis = axis; bestDir = dir; bestLine = roadLine;
+      let clear = true;
+      for (let k = 0; k < this.activeCount; k++) {
+        const o = this.vehicles[k];
+        if (o === v || !o.visible) continue;
+        if (Math.hypot(o.x - cx, o.z - cz) < 16) { clear = false; break; }
+      }
+      if (clear) break;
     }
+    v.axis = bestAxis;
+    v.dir = bestDir;
+    v.roadLine = bestLine;
+    v.x = bestX;
+    v.z = bestZ;
     v.speed = v.baseSpeed;
     v.crashedTimer = 0;
     v.wanted = false;
@@ -358,11 +375,19 @@ export class Traffic {
     const maxPlayerChasers = Math.min(5, playerStars);
 
     // Count & recruit active Police Cruisers up to player's Wanted Star level!
+    const playerChasers = [];
     for (let i = 0; i < this.activeCount; i++) {
       const pv = this.vehicles[i];
       if (!pv.visible || !pv.isPolice || pv.crashedTimer > 0) continue;
-      if (pv.pursuingTarget === playerCar) chasingPlayerCount++;
+      if (pv.pursuingTarget === playerCar) {
+        if (playerChasers.length < maxPlayerChasers) {
+          playerChasers.push(pv);
+        } else {
+          pv.pursuingTarget = null;
+        }
+      }
     }
+    chasingPlayerCount = playerChasers.length;
     if (playerStars > 0 && chasingPlayerCount < maxPlayerChasers) {
       for (let i = 0; i < this.activeCount && chasingPlayerCount < maxPlayerChasers; i++) {
         const pv = this.vehicles[i];
@@ -373,6 +398,7 @@ export class Traffic {
           this._recycleNearPlayer(pv, px, pz);
         }
         pv.pursuingTarget = playerCar;
+        playerChasers.push(pv);
         chasingPlayerCount++;
       }
     } else if (playerStars === 0) {
@@ -380,8 +406,26 @@ export class Traffic {
         const pv = this.vehicles[i];
         if (pv.isPolice && pv.pursuingTarget === playerCar) pv.pursuingTarget = null;
       }
+      playerChasers.length = 0;
       chasingPlayerCount = 0;
     }
+
+    // Assign each chasing cruiser a distinct flanking slot so they fan out instead of merging!
+    const FLANK_SLOTS = [
+      { back: 7.5, side: 0.0, speedMul: 1.06 },
+      { back: 10.5, side: -7.2, speedMul: 1.01 },
+      { back: 10.5, side: 7.2, speedMul: 1.03 },
+      { back: 3.5, side: -10.5, speedMul: 1.10 },
+      { back: 3.5, side: 10.5, speedMul: 1.09 }
+    ];
+    for (let i = 0; i < playerChasers.length; i++) {
+      playerChasers[i].chaseSlot = i;
+    }
+    const pHeading = playerCar.physics.heading || 0;
+    const pFwdX = Math.sin(pHeading);
+    const pFwdZ = Math.cos(pHeading);
+    const pRightX = -pFwdZ;
+    const pRightZ = pFwdX;
 
     for (let i = 0; i < this.activeCount; i++) {
       const v = this.vehicles[i];
@@ -467,13 +511,61 @@ export class Traffic {
             continue;
           }
           if (isPlayer) {
-            if (dist < 115) policeCloseToPlayer = true;
-            const chaseSpeed = 24 + playerStars * 2.8;
-            const nx = dx / (dist || 1);
-            const nz = dz / (dist || 1);
-            v.x += nx * chaseSpeed * dt;
-            v.z += nz * chaseSpeed * dt;
-            v.yaw = Math.atan2(nx, nz);
+            const distToPlayer = Math.hypot(px - v.x, pz - v.z);
+            if (distToPlayer < 115) policeCloseToPlayer = true;
+
+            const slot = FLANK_SLOTS[(v.chaseSlot || 0) % FLANK_SLOTS.length];
+            const slotScale = distToPlayer < 26 ? 0.85 : 1.0;
+            const goalX = px - pFwdX * (slot.back * slotScale) + pRightX * (slot.side * slotScale);
+            const goalZ = pz - pFwdZ * (slot.back * slotScale) + pRightZ * (slot.side * slotScale);
+
+            const gdx = goalX - v.x;
+            const gdz = goalZ - v.z;
+            const gDist = Math.hypot(gdx, gdz);
+            let dirX = gDist > 0.01 ? gdx / gDist : 0;
+            let dirZ = gDist > 0.01 ? gdz / gDist : 0;
+
+            // Repulsion from other police cars & traffic so cruisers never merge!
+            let sepX = 0;
+            let sepZ = 0;
+            for (let j = 0; j < this.activeCount; j++) {
+              if (i === j) continue;
+              const o = this.vehicles[j];
+              if (!o.visible) continue;
+              const odx = v.x - o.x;
+              const odz = v.z - o.z;
+              const od = Math.hypot(odx, odz);
+              const safeR = o.isPolice ? 11.0 : 7.5;
+              if (od < safeR) {
+                const ux = od > 0.01 ? odx / od : Math.cos(i * 1.7 + j);
+                const uz = od > 0.01 ? odz / od : Math.sin(i * 1.7 + j);
+                const w = ((safeR - od) / safeR) * (o.isPolice ? 2.6 : 1.3);
+                sepX += ux * w;
+                sepZ += uz * w;
+              }
+            }
+
+            let moveX = dirX + sepX;
+            let moveZ = dirZ + sepZ;
+            const mLen = Math.hypot(moveX, moveZ) || 1;
+            moveX /= mLen;
+            moveZ /= mLen;
+
+            const baseChaseSpeed = (24 + playerStars * 2.8) * slot.speedMul;
+            // Ease speed slightly once tucked right into assigned flank slot behind player
+            const chaseSpeed = gDist < 3.5 && distToPlayer < 16
+              ? Math.max(0, Math.min(baseChaseSpeed, (playerCar.physics.speed || 0) * 0.95 + gDist * 2.2))
+              : baseChaseSpeed;
+
+            v.speed = chaseSpeed;
+            v.x += moveX * chaseSpeed * dt;
+            v.z += moveZ * chaseSpeed * dt;
+
+            if (chaseSpeed > 0.8) {
+              const targetYaw = Math.atan2(moveX, moveZ);
+              const diff = Math.atan2(Math.sin(targetYaw - v.yaw), Math.cos(targetYaw - v.yaw));
+              v.yaw += diff * Math.min(1, dt * 6.0);
+            }
             v.y = getGroundHeight(v.x, v.z);
             v.mesh.position.set(v.x, v.y, v.z);
             v.mesh.rotation.y = v.yaw;
@@ -595,6 +687,63 @@ export class Traffic {
       v.y = getGroundHeight(v.x, v.z);
       v.mesh.position.set(v.x, v.y, v.z);
       v.mesh.rotation.y = v.yaw;
+    }
+
+    // Hard anti-merge pass: guarantee police cruisers NEVER overlap each other or civilian traffic!
+    const MIN_POLICE_SEP = 5.0;
+    const MIN_VEH_SEP = 4.4;
+    const policeList = [];
+    for (let i = 0; i < this.activeCount; i++) {
+      const v = this.vehicles[i];
+      if (v.visible && v.isPolice) policeList.push(v);
+    }
+    for (let iter = 0; iter < 3; iter++) {
+      for (let a = 0; a < policeList.length; a++) {
+        const pa = policeList[a];
+        for (let b = a + 1; b < policeList.length; b++) {
+          const pb = policeList[b];
+          let dx = pb.x - pa.x;
+          let dz = pb.z - pa.z;
+          let d = Math.hypot(dx, dz);
+          if (d < MIN_POLICE_SEP) {
+            if (d < 0.01) {
+              const ang = (a * 1.9 + b * 2.4) % (Math.PI * 2);
+              dx = Math.cos(ang);
+              dz = Math.sin(ang);
+              d = 1;
+            }
+            const push = (MIN_POLICE_SEP - d) * 0.5;
+            const nx = dx / d;
+            const nz = dz / d;
+            pa.x -= nx * push;
+            pa.z -= nz * push;
+            pb.x += nx * push;
+            pb.z += nz * push;
+          }
+        }
+        // Also separate chasing police cleanly from civilian cars
+        if (pa.pursuingTarget) {
+          for (let j = 0; j < this.activeCount; j++) {
+            const o = this.vehicles[j];
+            if (!o.visible || o.isPolice) continue;
+            const dx = pa.x - o.x;
+            const dz = pa.z - o.z;
+            const d = Math.hypot(dx, dz);
+            if (d < MIN_VEH_SEP) {
+              const nx = d > 0.01 ? dx / d : 1;
+              const nz = d > 0.01 ? dz / d : 0;
+              const push = MIN_VEH_SEP - d;
+              pa.x += nx * push;
+              pa.z += nz * push;
+            }
+          }
+        }
+      }
+    }
+    for (let a = 0; a < policeList.length; a++) {
+      const pa = policeList[a];
+      pa.y = getGroundHeight(pa.x, pa.z);
+      pa.mesh.position.set(pa.x, pa.y, pa.z);
     }
 
     // Escape countdown when no police cruisers are close to player

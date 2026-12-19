@@ -196,6 +196,17 @@ export class Buildings {
     this.sigXYel = new THREE.MeshBasicMaterial({ color: 0x332605 });
     this.sigXGrn = new THREE.MeshBasicMaterial({ color: 0x0a2e18 });
     this.beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2244 });
+    this.streetLamps = [];
+    this.lampsByRoadX = new Map();
+    this.fallingLamps = [];
+    this.lastPoleHit = null;
+    this._lampYAxis = new THREE.Vector3(0, 1, 0);
+    this._lampAxis = new THREE.Vector3();
+    this._lampPos = new THREE.Vector3();
+    this._lampScale = new THREE.Vector3(1, 1, 1);
+    this._lampQuatYaw = new THREE.Quaternion();
+    this._lampQuatTip = new THREE.Quaternion();
+    this._lampMat4 = new THREE.Matrix4();
 
     this._buildCityBlocks();
     this._buildStreetLampsAndSignals();
@@ -421,18 +432,22 @@ export class Buildings {
     for (const rx of MAJOR_ROADS_X) {
       for (let z = -660; z <= 660; z += 55) {
         if (MAJOR_ROADS_Z.some((rz) => Math.abs(z - rz) < 16)) continue;
-        positions.push({ x: rx + 10.2, z, rotY: Math.PI });
-        positions.push({ x: rx - 10.2, z, rotY: 0 });
+        positions.push({ x: rx + 10.2, z, rotY: Math.PI, rx });
+        positions.push({ x: rx - 10.2, z, rotY: 0, rx });
       }
     }
 
     const poleGeo = new THREE.CylinderGeometry(0.11, 0.15, 6.8, 6);
     poleGeo.translate(0, 3.4, 0);
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x333c4a, metalness: 0.72, roughness: 0.38 });
-    const poleInst = new THREE.InstancedMesh(poleGeo, poleMat, positions.length);
+    this.poleInst = new THREE.InstancedMesh(poleGeo, poleMat, positions.length);
+    this.poleInst.frustumCulled = false;
 
+    // Anchor lamp head in the same local space as its pole so both fall together!
     const headGeo = new THREE.BoxGeometry(1.1, 0.18, 0.42);
-    const headInst = new THREE.InstancedMesh(headGeo, this.lampHeadMat, positions.length);
+    headGeo.translate(0.65, 6.8, 0);
+    this.headInst = new THREE.InstancedMesh(headGeo, this.lampHeadMat, positions.length);
+    this.headInst.frustumCulled = false;
 
     const dummy = new THREE.Object3D();
     positions.forEach((p, i) => {
@@ -440,15 +455,35 @@ export class Buildings {
       dummy.rotation.set(0, p.rotY, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      poleInst.setMatrixAt(i, dummy.matrix);
+      this.poleInst.setMatrixAt(i, dummy.matrix);
+      this.headInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(p.x + (p.rotY === 0 ? 0.65 : -0.65), 6.8, p.z);
-      dummy.updateMatrix();
-      headInst.setMatrixAt(i, dummy.matrix);
+      const lamp = {
+        index: i,
+        x: p.x,
+        z: p.z,
+        rotY: p.rotY,
+        roadX: p.rx,
+        state: 'intact', // 'intact' | 'falling' | 'down'
+        fallDirX: 0,
+        fallDirZ: 1,
+        angle: 0,
+        angVel: 0,
+        flyX: p.x,
+        flyY: 0,
+        flyZ: p.z,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        bounced: false
+      };
+      this.streetLamps.push(lamp);
+      if (!this.lampsByRoadX.has(p.rx)) this.lampsByRoadX.set(p.rx, []);
+      this.lampsByRoadX.get(p.rx).push(lamp);
     });
 
-    this.group.add(poleInst);
-    this.group.add(headInst);
+    this.group.add(this.poleInst);
+    this.group.add(this.headInst);
 
     // Synchronized 4-Way Overhead Intersection Traffic Signals (N-S vs E-W Red/Yellow/Green!)
     const sigPos = [];
@@ -481,6 +516,7 @@ export class Buildings {
     const xGrnInst = new THREE.InstancedMesh(bulbGeo, this.sigXGrn, sigPos.length);
 
     sigPos.forEach((s, i) => {
+      this.collisionSystem?.addStaticBox(s.x - 0.25, s.x + 0.25, s.z - 0.25, s.z + 0.25);
       const sign = s.rotY === 0 ? 1 : -1;
       dummy.position.set(s.x, 0, s.z);
       dummy.rotation.set(0, s.rotY, 0);
@@ -578,7 +614,172 @@ export class Buildings {
     this.lampHeadMat.color.setHex(isBasic ? 0x555555 : 0xffe8c2);
   }
 
-  update(time) {
+  _writeLampMatrix(lamp) {
+    this._lampAxis.set(lamp.fallDirZ, 0, -lamp.fallDirX);
+    if (this._lampAxis.lengthSq() < 0.0001) this._lampAxis.set(1, 0, 0);
+    this._lampAxis.normalize();
+    this._lampQuatYaw.setFromAxisAngle(this._lampYAxis, lamp.rotY);
+    this._lampQuatTip.setFromAxisAngle(this._lampAxis, lamp.angle);
+    this._lampQuatTip.multiply(this._lampQuatYaw);
+    this._lampPos.set(lamp.flyX, lamp.flyY, lamp.flyZ);
+    this._lampMat4.compose(this._lampPos, this._lampQuatTip, this._lampScale);
+    this.poleInst.setMatrixAt(lamp.index, this._lampMat4);
+    this.headInst.setMatrixAt(lamp.index, this._lampMat4);
+  }
+
+  resetStreetLamps(roads = null) {
+    if (!this.poleInst || !this.headInst) return;
+    for (let i = 0; i < this.streetLamps.length; i++) {
+      const lamp = this.streetLamps[i];
+      if (lamp.state === 'intact') continue;
+      lamp.state = 'intact';
+      lamp.angle = 0;
+      lamp.angVel = 0;
+      lamp.flyX = lamp.x;
+      lamp.flyY = 0;
+      lamp.flyZ = lamp.z;
+      lamp.vx = 0;
+      lamp.vy = 0;
+      lamp.vz = 0;
+      lamp.bounced = false;
+      this._writeLampMatrix(lamp);
+    }
+    this.fallingLamps.length = 0;
+    this.poleInst.instanceMatrix.needsUpdate = true;
+    this.headInst.instanceMatrix.needsUpdate = true;
+    roads?.resetLampPools?.();
+  }
+
+  _updateStreetLamps(dt, playerCar, roads) {
+    this.lastPoleHit = null;
+    if (!this.poleInst || !this.headInst) return;
+    let dirty = false;
+
+    if (playerCar && dt > 0) {
+      const p = playerCar.physics;
+      const x1 = p.prevX ?? p.x;
+      const z1 = p.prevZ ?? p.z;
+      const x2 = p.x;
+      const z2 = p.z;
+      const hitR = 1.9;
+      const hitRSq = hitR * hitR;
+
+      if (p.y < 6.8) {
+        const minX = Math.min(x1, x2) - 13.5;
+        const maxX = Math.max(x1, x2) + 13.5;
+        const segDx = x2 - x1;
+        const segDz = z2 - z1;
+        const segLenSq = segDx * segDx + segDz * segDz;
+
+        for (const [rx, lamps] of this.lampsByRoadX) {
+          if (rx < minX || rx > maxX) continue;
+          for (let i = 0; i < lamps.length; i++) {
+            const lamp = lamps[i];
+            if (lamp.state !== 'intact') continue;
+            if (Math.abs(lamp.z - z2) > 8.0 && Math.abs(lamp.z - z1) > 8.0) continue;
+
+            // Segment-to-point distance prevents tunneling at 280 km/h Nitro!
+            let t = 0;
+            if (segLenSq > 0.0001) {
+              t = Math.max(0, Math.min(1, ((lamp.x - x1) * segDx + (lamp.z - z1) * segDz) / segLenSq));
+            }
+            const cx = x1 + segDx * t;
+            const cz = z1 + segDz * t;
+            const dx = lamp.x - cx;
+            const dz = lamp.z - cz;
+            if (dx * dx + dz * dz <= hitRSq) {
+              const carSpeed = Math.hypot(p.vx, p.vz);
+              let fx = p.vx * 0.85 + dx * 2.4;
+              let fz = p.vz * 0.85 + dz * 2.4;
+              const flen = Math.hypot(fx, fz) || 1;
+              fx /= flen;
+              fz /= flen;
+
+              lamp.state = 'falling';
+              lamp.fallDirX = fx;
+              lamp.fallDirZ = fz;
+              lamp.angle = 0.04;
+              lamp.angVel = Math.min(8.8, Math.max(2.9, carSpeed * 0.23));
+              lamp.bounced = false;
+              const pop = carSpeed > 12 ? Math.min(1.0, (carSpeed - 12) / 30) : 0;
+              lamp.vx = fx * (1.2 + pop * 3.8);
+              lamp.vz = fz * (1.2 + pop * 3.8);
+              lamp.vy = pop * 2.6;
+              this.fallingLamps.push(lamp);
+
+              // Realistic smash bump (not a brick wall!)
+              p.vx *= 0.91;
+              p.vz *= 0.91;
+              p.justCollided = Math.max(p.justCollided || 0, 0.35);
+              p.triggerCallout?.('POLE SMASH! +75', '#facc15', 75, true);
+              roads?.setLampPoolVisible?.(lamp.index, false);
+              this.lastPoleHit = { x: lamp.x, y: 0.9, z: lamp.z, intensity: Math.min(1.0, 0.45 + carSpeed / 45) };
+              this._writeLampMatrix(lamp);
+              dirty = true;
+            }
+          }
+        }
+      }
+    }
+
+    if (this.fallingLamps.length > 0 && dt > 0) {
+      for (let i = this.fallingLamps.length - 1; i >= 0; i--) {
+        const lamp = this.fallingLamps[i];
+        // Rotational gravity pulls the pole down onto the road/sidewalk
+        lamp.angVel += Math.sin(Math.max(0.18, lamp.angle)) * 11.8 * dt;
+        lamp.angle += lamp.angVel * dt;
+
+        lamp.flyX += lamp.vx * dt;
+        lamp.flyZ += lamp.vz * dt;
+        lamp.vy -= 19.6 * dt;
+        lamp.flyY += lamp.vy * dt;
+
+        const damp = Math.max(0, 1 - 3.6 * dt);
+        lamp.vx *= damp;
+        lamp.vz *= damp;
+
+        if (lamp.flyY < 0.14) {
+          lamp.flyY = 0.14;
+          if (Math.abs(lamp.vy) > 0.7) {
+            lamp.vy = -lamp.vy * 0.25;
+          } else {
+            lamp.vy = 0;
+          }
+        }
+
+        if (lamp.angle >= Math.PI / 2) {
+          lamp.angle = Math.PI / 2;
+          if (!lamp.bounced || Math.abs(lamp.angVel) > 0.65) {
+            lamp.angVel = -Math.abs(lamp.angVel) * 0.22;
+            lamp.bounced = true;
+          } else {
+            lamp.angVel = 0;
+          }
+        } else if (lamp.angle < 0.05) {
+          lamp.angle = 0.05;
+          lamp.angVel = Math.abs(lamp.angVel) * 0.2;
+        }
+
+        this._writeLampMatrix(lamp);
+        dirty = true;
+
+        if (lamp.bounced && lamp.angle >= Math.PI / 2 - 0.01 && Math.abs(lamp.angVel) < 0.1 && lamp.flyY <= 0.15 && Math.hypot(lamp.vx, lamp.vz) < 0.25) {
+          lamp.state = 'down';
+          lamp.angle = Math.PI / 2;
+          lamp.flyY = 0.14;
+          this._writeLampMatrix(lamp);
+          this.fallingLamps.splice(i, 1);
+        }
+      }
+    }
+
+    if (dirty) {
+      this.poleInst.instanceMatrix.needsUpdate = true;
+      this.headInst.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  update(time, dt = 0, playerCar = null, roads = null) {
     // Blink rooftop skyscraper aviation beacons
     const beaconOn = Math.sin(time * 2.8) > 0.35;
     this.beaconMat.color.setHex(beaconOn ? 0xff2244 : 0x33050c);
@@ -592,5 +793,7 @@ export class Buildings {
     this.sigXRed.color.setHex(xState === 'red' ? 0xff2233 : 0x330810);
     this.sigXYel.color.setHex(xState === 'yellow' ? 0xfacc15 : 0x332605);
     this.sigXGrn.color.setHex(xState === 'green' ? 0x22c55e : 0x0a2e18);
+
+    this._updateStreetLamps(dt, playerCar, roads);
   }
 }
