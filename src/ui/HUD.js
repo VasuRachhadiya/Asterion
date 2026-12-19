@@ -179,8 +179,11 @@ export class HUD {
 
     this.$driftTotal.textContent = p.driftScore.toLocaleString();
     if (p.activeDriftPoints > 0) {
+      const deg = Math.round(Math.abs(p.driftAngle) * (180 / Math.PI));
       this.$driftActive.style.opacity = '1';
-      this.$driftActive.textContent = `+${p.activeDriftPoints} ×${p.comboMultiplier}`;
+      this.$driftActive.textContent = p.isDrifting && deg >= 6
+        ? `DRIFT ${deg}° +${p.activeDriftPoints} ×${p.comboMultiplier}`
+        : `+${p.activeDriftPoints} ×${p.comboMultiplier}`;
     } else {
       this.$driftActive.style.opacity = '0';
     }

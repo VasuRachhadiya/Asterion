@@ -271,12 +271,13 @@ export class Buildings {
         }
 
         if (rand() > 0.22) {
+          const isDT = def.matType === 'downtown';
           neonPlacements.push({
             x,
-            y: Math.min(8.5, def.h * hScale * 0.35),
+            y: isDT ? Math.max(9.5, Math.min(14, def.h * hScale * 0.32)) : Math.min(8.0, def.h * hScale * 0.45),
             z,
             w: def.w * 0.56,
-            d: def.d + 0.5,
+            d: def.d,
             rotY,
             color: def.neon
           });
@@ -361,7 +362,7 @@ export class Buildings {
       const col = new THREE.Color();
 
       neonPlacements.forEach((n, i) => {
-        const offset = n.d * 0.5 + 1.5;
+        const offset = n.d * 0.5 + 0.24;
         dummy.position.set(n.x + Math.sin(n.rotY) * offset, n.y, n.z + Math.cos(n.rotY) * offset);
         dummy.rotation.set(0, n.rotY, 0);
         dummy.scale.set(n.w, 1, 1);

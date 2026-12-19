@@ -153,9 +153,12 @@ export class Car {
     this.visual.bodyGroup.rotation.z = p.roll;
     this.visual.bodyGroup.position.y = p.heave;
 
-    this.visual.wheelNodes.flSteer.rotation.y = p.steerAngle;
-    this.visual.wheelNodes.frSteer.rotation.y = p.steerAngle;
-    this.visual.steeringWheelGroup.rotation.z = -p.steerAngle * 2.4;
+    const visualSteer = p.isDrifting
+      ? p.steerAngle * 0.65 - Math.max(-0.45, Math.min(0.45, p.driftAngle * 0.55))
+      : p.steerAngle;
+    this.visual.wheelNodes.flSteer.rotation.y = visualSteer;
+    this.visual.wheelNodes.frSteer.rotation.y = visualSteer;
+    this.visual.steeringWheelGroup.rotation.z = -visualSteer * 2.4;
 
     this.visual.wheelNodes.flSpin.rotation.x = p.wheelSpin;
     this.visual.wheelNodes.frSpin.rotation.x = p.wheelSpin;

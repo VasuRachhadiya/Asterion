@@ -119,7 +119,11 @@ export class Roads {
         .replace(
           '#include <worldpos_vertex>',
           `#include <worldpos_vertex>
-           vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+           #ifdef USE_INSTANCING
+             vWorldPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+           #else
+             vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           #endif`
         );
 
       shader.fragmentShader = shader.fragmentShader
@@ -158,23 +162,21 @@ export class Roads {
            roughnessFactor = mix(roughnessFactor * 0.85, 0.045, pMask);`
         )
         .replace(
-          '#include <dithering_fragment>',
+          '#include <fog_fragment>',
           `if (uEnhanced > 0.5) {
              float pd = noise2D(vWorldPos.xz * 0.055) * 0.68 + noise2D(vWorldPos.xz * 0.17) * 0.32;
              float pm = smoothstep(0.48, 0.74, pd) * uWetness;
-             // Concentric raindrop ripple shimmer inside puddles during rain
              vec2 cell = fract(vWorldPos.xz * 0.65) - 0.5;
              float rSeed = hash21(floor(vWorldPos.xz * 0.65));
              float rLife = fract(uTime * 1.4 + rSeed * 6.28);
              float ring = smoothstep(0.06, 0.0, abs(length(cell) - rLife * 0.42)) * (1.0 - rLife) * uRain;
-             // Subtle broken neon puddle reflections aligned along city blocks
              float patchX = pow(max(0.0, sin(vWorldPos.x * 0.052 + 0.8)), 14.0);
              float patchZ = pow(max(0.0, sin(vWorldPos.z * 0.052)), 14.0);
              vec3 refl = vec3(0.0, 0.72, 1.0) * patchX * 0.24 + vec3(1.0, 0.16, 0.55) * patchZ * 0.18;
              refl += vec3(0.55, 0.82, 1.0) * ring * 0.55;
              gl_FragColor.rgb += refl * pm;
            }
-           #include <dithering_fragment>`
+           #include <fog_fragment>`
         );
     };
     return mat;

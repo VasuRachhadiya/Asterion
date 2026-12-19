@@ -41,6 +41,28 @@ export class World {
     this.checkpointBeacon.visible = false;
     this.scene.add(this.checkpointBeacon);
     this.checkpointIndex = 0;
+
+    // Pooled Drift Skidmarks (160 dark rubber marks stamped ONLY when drifting!)
+    this.skidMax = 160;
+    this.skidCursor = 0;
+    this.skidTimer = 0;
+    this._skidDummy = new THREE.Object3D();
+    const skidGeo = new THREE.PlaneGeometry(0.32, 1.35);
+    skidGeo.rotateX(-Math.PI / 2);
+    const skidMat = new THREE.MeshBasicMaterial({
+      color: 0x050608,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false
+    });
+    this.skidMesh = new THREE.InstancedMesh(skidGeo, skidMat, this.skidMax);
+    this.skidMesh.frustumCulled = false;
+    this._skidDummy.position.set(0, -999, 0);
+    this._skidDummy.updateMatrix();
+    for (let i = 0; i < this.skidMax; i++) {
+      this.skidMesh.setMatrixAt(i, this._skidDummy.matrix);
+    }
+    this.scene.add(this.skidMesh);
   }
 
   spawnCar(carId, paintHex) {
@@ -132,6 +154,31 @@ export class World {
     this.playerCar.syncVisuals(dt);
 
     const p = this.playerCar.physics;
+    // Stamp dual rubber skidmarks behind rear tires ONLY when drifting
+    if (p.isDrifting && Math.abs(p.driftAngle) > 0.12 && p.speedKmh > 24 && !p.isAirborne) {
+      this.skidTimer += dt;
+      if (this.skidTimer >= 0.035) {
+        this.skidTimer = 0;
+        const sinH = Math.sin(p.heading);
+        const cosH = Math.cos(p.heading);
+        const rightX = -cosH;
+        const rightZ = sinH;
+        for (const side of [-0.94, 0.94]) {
+          this._skidDummy.position.set(
+            p.x - sinH * 1.36 + rightX * side,
+            p.y + 0.055,
+            p.z - cosH * 1.36 + rightZ * side
+          );
+          const velAngle = Math.atan2(p.vx, p.vz);
+          this._skidDummy.rotation.set(0, velAngle, 0);
+          this._skidDummy.updateMatrix();
+          this.skidMesh.setMatrixAt(this.skidCursor, this._skidDummy.matrix);
+          this.skidCursor = (this.skidCursor + 1) % this.skidMax;
+        }
+        this.skidMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+
     const isRaining = this.weather.getRainIntensity() > 0.05 && !this.weather.isBasicComparison;
     this.city.update(dt, time, this.playerCar, isRaining);
     this.weather.update(dt, time, p.x, p.z, p.vx, p.vz);

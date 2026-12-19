@@ -169,7 +169,8 @@ export class VehiclePhysics {
 
     if (handbrake && absSpeed > 1.0) {
       this.isBraking = true;
-      accel -= Math.sign(forwardSpeed) * spec.brakeForce * 0.40;
+      // Light forward trim so handbrake whips the rear sideways WITHOUT killing momentum!
+      accel -= Math.sign(forwardSpeed) * spec.brakeForce * 0.14;
     }
 
     // Smooth weight transfer (-1 dive under braking .. +1 squat under accel)
@@ -186,46 +187,55 @@ export class VehiclePhysics {
       newForward = 0;
     }
 
-    // Turning + NFS tap-brake turn-in bonus + Forza stability assist
+    // Initiate drift via Handbrake (Space), Tap-Brake + Turn, or High-Speed Aggressive Steer
     const turnDir = forwardSpeed >= -0.2 ? 1 : -1;
-    const brakeTurnBonus = this.isBraking && absSpeed > 10 ? 1.18 : 1.0;
-    const effectiveHandling = spec.handling * (handbrake ? 1.32 : 1.0) * brakeTurnBonus;
-    const yawRate = this.steerAngle * effectiveHandling * speedFactor * turnDir;
+    const brakeDriftInit = this.isBraking && Math.abs(steerInput) > 0.25 && absSpeed > 14;
+    const handbrakeDrift = handbrake && absSpeed > 5.5 && Math.abs(steerInput) > 0.05;
+    const highSpeedFlick = Math.abs(steerInput) > 0.5 && absSpeed > spec.maxSpeed * 0.48;
+    const driftSlip = Math.abs(lateralSpeed) > 2.4 && absSpeed > 7.0;
+
+    this.isDrifting = !this.isAirborne && (handbrakeDrift || brakeDriftInit || driftSlip || highSpeedFlick);
+
+    // Stronger, snappy yaw rotation while drifting with smooth Forza-style drift-angle stabilization
+    const yawBoost = handbrakeDrift ? 1.38 : brakeDriftInit ? 1.24 : this.isDrifting ? 1.15 : 1.0;
+    const curDriftDeg = Math.abs(Math.atan2(lateralSpeed, Math.max(1, absSpeed)));
+    // Soften yaw rotation past ~30° so the car holds a controllable hero drift instead of spinning backwards!
+    const angleStabilizer = curDriftDeg > 0.52 ? Math.max(0.28, 1.0 - (curDriftDeg - 0.52) * 2.1) : 1.0;
+    const yawRate = this.steerAngle * spec.handling * yawBoost * angleStabilizer * speedFactor * turnDir;
     this.yawRate = yawRate;
+
+    // Pacejka-inspired lateral tire grip (holds juicy 25°-42° sideways slide without spin-out!)
+    let newLateral = lateralSpeed;
+    if (!this.isAirborne) {
+      const baseGrip = (handbrakeDrift ? spec.driftGrip * 0.85 : this.isDrifting ? spec.driftGrip * 1.05 : spec.grip) * surfaceGripMul;
+      const slipNorm = lateralSpeed / 12.0;
+      const latDamp = Math.min(0.92, baseGrip * dt);
+      const restore = Math.tanh(slipNorm) * 12.0 * latDamp;
+      newLateral = lateralSpeed - restore;
+
+      // Controlled rear-kick to initiate drift smoothly, capped at ~36° slip angle
+      const maxDriftLat = Math.max(8, absSpeed * 0.68);
+      if (handbrakeDrift && Math.abs(newLateral) < maxDriftLat * 0.72) {
+        newLateral -= Math.sign(steerInput) * 6.8 * dt * speedFactor;
+      } else if (brakeDriftInit && Math.abs(newLateral) < maxDriftLat * 0.60) {
+        newLateral -= Math.sign(steerInput) * 4.5 * dt * speedFactor;
+      }
+      // Smooth slip-angle ceiling prevents 80° backwards spin-outs
+      if (Math.abs(newLateral) > maxDriftLat) {
+        newLateral += (Math.sign(newLateral) * maxDriftLat - newLateral) * Math.min(1, dt * 10);
+      }
+    }
+
+    // CRITICAL FIX: Update world velocity using CURRENT heading FIRST,
+    // THEN rotate heading! This preserves real momentum & produces true 18°-42° drift slip angles!
+    this.vx = newForward * sinH + newLateral * (-cosH);
+    this.vz = newForward * cosH + newLateral * sinH;
 
     if (!this.isAirborne) {
       this.heading += yawRate * dt;
     } else {
-      // Minimal mid-air yaw control
       this.heading += yawRate * 0.18 * dt;
     }
-
-    // Progressive Pacejka-inspired non-linear lateral slip curve
-    const brakeDriftInit = this.isBraking && Math.abs(steerInput) > 0.35 && absSpeed > 16;
-    const aggressiveTurn = Math.abs(steerInput) > 0.5 && absSpeed > spec.maxSpeed * 0.44;
-    const driftSlip = Math.abs(lateralSpeed) > 3.2 && absSpeed > 8.0;
-    this.isDrifting = !this.isAirborne && (
-      (handbrake && absSpeed > 6.5 && Math.abs(steerInput) > 0.1) ||
-      brakeDriftInit ||
-      driftSlip ||
-      (aggressiveTurn && Math.abs(lateralSpeed) > 2.2)
-    );
-
-    let newLateral = lateralSpeed;
-    if (!this.isAirborne) {
-      const baseGrip = (this.isDrifting ? spec.driftGrip : spec.grip) * surfaceGripMul;
-      // Smooth tanh saturation prevents sudden jerky grip snaps
-      const slipNorm = lateralSpeed / 9.0;
-      const latDamp = Math.min(0.95, baseGrip * dt);
-      const restore = Math.tanh(slipNorm) * 9.0 * latDamp;
-      newLateral = lateralSpeed - restore;
-    }
-
-    // Reconstruct world velocity
-    const nSin = Math.sin(this.heading);
-    const nCos = Math.cos(this.heading);
-    this.vx = newForward * nSin + newLateral * (-nCos);
-    this.vz = newForward * nCos + newLateral * nSin;
 
     this.x += this.vx * dt;
     this.z += this.vz * dt;
@@ -283,14 +293,14 @@ export class VehiclePhysics {
     this.slipRatio = Math.min(1, Math.abs(newLateral) / 13.5);
     this.driftAngle = absSpeed > 2 ? Math.atan2(newLateral, Math.max(1, absSpeed)) : 0;
 
-    // Drift & Skill Chain Banking
-    if (this.isDrifting && absSpeed > 9.5) {
+    // Visual drift-exit boost reward (like NFS/Asphalt!)
+    if (this.isDrifting && absSpeed > 8.0) {
       this.driftTimer += dt;
       this.comboTimer = 4.2;
-      const pts = Math.round(Math.abs(newLateral) * absSpeed * dt * 0.95);
-      this.activeDriftPoints += pts;
-      if (this.driftTimer > 2.2 && this.comboMultiplier < 5) {
-        this.comboMultiplier = Math.min(5, Math.floor(this.driftTimer / 1.8) + 1);
+      const pts = Math.round((Math.abs(newLateral) * 1.4 + Math.abs(this.driftAngle) * 18) * absSpeed * dt * 0.75);
+      this.activeDriftPoints += Math.max(1, pts);
+      if (this.driftTimer > 1.8 && this.comboMultiplier < 5) {
+        this.comboMultiplier = Math.min(5, Math.floor(this.driftTimer / 1.5) + 1);
       }
     } else if (this.comboTimer > 0) {
       this.comboTimer -= dt;

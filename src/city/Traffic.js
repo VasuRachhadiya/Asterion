@@ -214,7 +214,7 @@ export class Traffic {
 
       // Lightweight ground headlight projection cone
       const cone = new THREE.Mesh(coneGeo, coneMat);
-      cone.position.set(0, 0.08, frontZ + 5.1);
+      cone.position.set(0, 0.14, frontZ + 5.1);
       car.add(cone);
 
       const tlMat = new THREE.MeshStandardMaterial({
