@@ -242,7 +242,7 @@ export class VehiclePhysics {
 
     // Vertical jump, gravity, air-time stunt bonus & landing suspension thump
     const prevGroundY = this.y;
-    const targetY = getGroundHeight ? getGroundHeight(this.x, this.z) : 0;
+    const targetY = getGroundHeight ? getGroundHeight(this.x, this.z, prevGroundY) : 0;
 
     if (!this.isAirborne && prevGroundY > targetY + 0.16 && Math.hypot(this.vx, this.vz) > 16) {
       this.isAirborne = true;
