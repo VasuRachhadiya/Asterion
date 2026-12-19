@@ -145,6 +145,7 @@ export class Pedestrians {
         p.rig.umbrella.visible = false;
 
         carP.justCollided = Math.max(carP.justCollided, 0.28);
+        carP.addWantedHeat?.(1.0); // GTA-style: hitting pedestrians adds 1 Police Star!
         carP.triggerCallout?.('LAUNCHED! +150', '#ff2a85', 150, true);
         continue;
       }

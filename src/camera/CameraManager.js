@@ -120,7 +120,7 @@ export class CameraManager {
         p.y + 0.96,
         p.z + cosH * 9.0 * dirFlip
       );
-      targetFov = 60 + speedRatio * 18 + (p.isBoosting ? (p.isOverdrive ? 12 : 8) : 0);
+      targetFov = 60 + speedRatio * 12 + (p.isBoosting ? (p.isOverdrive ? 7 : 4.5) : 0);
       targetRoll = this.lookBack ? 0 : -p.yawRate * 0.022 * speedRatio;
       smooth = this.lookBack ? 28 : 10.5;
     } else if (mode === 'hood') {

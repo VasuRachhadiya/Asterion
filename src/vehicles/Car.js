@@ -159,20 +159,15 @@ export class Car {
     this.roadPool.position.set(0, 0.085, 16.5);
     this.mesh.add(this.roadPool);
 
-    // Real High-Power Headlight SpotLight Pair (illuminates roads, traffic, walls & people ahead!)
+    // Single High-Efficiency Headlight SpotLight (cuts real-time fragment light shading by 50% at 280 km/h!)
     this.headlightMode = 'low'; // 'low' | 'high' | 'off'
     this.headlightGroup = new THREE.Group();
-    this.headlightLeft = new THREE.SpotLight(0xfff5e0, 260, 105, Math.PI / 5.4, 0.65, 1.05);
-    this.headlightLeft.position.set(-0.56, 0.54, 2.36);
-    this.headlightLeft.target.position.set(-0.45, -0.35, 42);
+    this.headlightLeft = new THREE.SpotLight(0xfff5e0, 290, 105, Math.PI / 4.8, 0.68, 1.0);
+    this.headlightLeft.position.set(0, 0.62, 2.34);
+    this.headlightLeft.target.position.set(0, -0.35, 42);
     this.headlightGroup.add(this.headlightLeft);
     this.headlightGroup.add(this.headlightLeft.target);
-
-    this.headlightRight = new THREE.SpotLight(0xfff5e0, 260, 105, Math.PI / 5.4, 0.65, 1.05);
-    this.headlightRight.position.set(0.56, 0.54, 2.36);
-    this.headlightRight.target.position.set(0.45, -0.35, 42);
-    this.headlightGroup.add(this.headlightRight);
-    this.headlightGroup.add(this.headlightRight.target);
+    this.headlightRight = this.headlightLeft; // alias for compatibility
     this.visual.bodyGroup.add(this.headlightGroup);
 
     // Crisp Dual Headlight Lens Flares & Tail-Light Glow Halos
@@ -254,24 +249,19 @@ export class Car {
 
     if (isOff) {
       this.headlightLeft.intensity = 0;
-      this.headlightRight.intensity = 0;
       return;
     }
 
-    const intensity = isHigh ? 420 : 255;
+    const intensity = isHigh ? 460 : 290;
     const dist = isHigh ? 140 : 105;
-    const angle = isHigh ? Math.PI / 4.2 : Math.PI / 5.4;
+    const angle = isHigh ? Math.PI / 3.9 : Math.PI / 4.8;
     const targetY = isHigh ? 0.65 : -0.35;
     const targetZ = isHigh ? 72 : 42;
 
     this.headlightLeft.intensity = intensity;
-    this.headlightRight.intensity = intensity;
     this.headlightLeft.distance = dist;
-    this.headlightRight.distance = dist;
     this.headlightLeft.angle = angle;
-    this.headlightRight.angle = angle;
-    this.headlightLeft.target.position.set(-0.45, targetY, targetZ);
-    this.headlightRight.target.position.set(0.45, targetY, targetZ);
+    this.headlightLeft.target.position.set(0, targetY, targetZ);
 
     this.volBeamUniforms.uOpacity.value = isHigh ? 0.24 : 0.14;
     this.beamGroup.scale.set(isHigh ? 1.28 : 1.0, isHigh ? 1.22 : 1.0, isHigh ? 1.45 : 1.0);
@@ -292,7 +282,6 @@ export class Car {
   setHeadlightsEnabled(enabled) {
     if (!enabled) {
       this.headlightLeft.intensity = 0;
-      this.headlightRight.intensity = 0;
       // Keep crisp volumetric cones + soft road pool even on Low preset!
       this.beamGroup.visible = this.headlightMode !== 'off';
       this.roadPool.visible = this.headlightMode !== 'off';

@@ -299,6 +299,11 @@ export class CollisionSystem {
             t.speed = 0;
 
             p.notifyCollision?.(impactSpeed);
+            if (t.isPolice) {
+              p.addWantedHeat?.(1.0);
+            } else if (impactSpeed > 11) {
+              p.addWantedHeat?.(0.65);
+            }
             if (impactSpeed > 4.5) {
               crashContact = { x: (p.x + t.x) * 0.5, y: p.y + 0.75, z: (p.z + t.z) * 0.5, intensity: Math.min(1, impactSpeed / 25) };
             }

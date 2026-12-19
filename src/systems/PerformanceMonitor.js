@@ -38,13 +38,13 @@ export class PerformanceMonitor {
         this.enhancedFps = this.fps;
       }
 
-      // Adaptive dynamic resolution scaling
+      // Aggressive adaptive dynamic resolution scaling so full-speed Nitro stays buttery smooth
       if (this.dynamicResolution) {
-        if (this.fps < 42 && this.currentScale > 0.65) {
-          this.currentScale = Math.max(0.65, this.currentScale - 0.08);
+        if (this.fps < 48 && this.currentScale > 0.62) {
+          this.currentScale = Math.max(0.62, this.currentScale - 0.10);
           this.renderer.setPixelRatio(this.basePixelRatio * this.currentScale);
         } else if (this.fps > 56 && this.currentScale < 1.0) {
-          this.currentScale = Math.min(1.0, this.currentScale + 0.05);
+          this.currentScale = Math.min(1.0, this.currentScale + 0.04);
           this.renderer.setPixelRatio(this.basePixelRatio * this.currentScale);
         }
       }

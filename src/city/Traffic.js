@@ -352,7 +352,36 @@ export class Traffic {
     const slowFlash = Math.floor(time * 3.5) % 2 === 0;
 
     let pursuits = 0;
-    let chasingPlayer = false;
+    let chasingPlayerCount = 0;
+    let policeCloseToPlayer = false;
+    const playerStars = Math.ceil(playerCar.physics.wantedStars || 0);
+    const maxPlayerChasers = Math.min(5, playerStars);
+
+    // Count & recruit active Police Cruisers up to player's Wanted Star level!
+    for (let i = 0; i < this.activeCount; i++) {
+      const pv = this.vehicles[i];
+      if (!pv.visible || !pv.isPolice || pv.crashedTimer > 0) continue;
+      if (pv.pursuingTarget === playerCar) chasingPlayerCount++;
+    }
+    if (playerStars > 0 && chasingPlayerCount < maxPlayerChasers) {
+      for (let i = 0; i < this.activeCount && chasingPlayerCount < maxPlayerChasers; i++) {
+        const pv = this.vehicles[i];
+        if (!pv.visible || !pv.isPolice || pv.crashedTimer > 0 || pv.pursuingTarget === playerCar) continue;
+        // Stream reinforcement police cruiser closer if too far away!
+        const dp = Math.hypot(pv.x - px, pv.z - pz);
+        if (dp > 220) {
+          this._recycleNearPlayer(pv, px, pz);
+        }
+        pv.pursuingTarget = playerCar;
+        chasingPlayerCount++;
+      }
+    } else if (playerStars === 0) {
+      for (let i = 0; i < this.activeCount; i++) {
+        const pv = this.vehicles[i];
+        if (pv.isPolice && pv.pursuingTarget === playerCar) pv.pursuingTarget = null;
+      }
+      chasingPlayerCount = 0;
+    }
 
     for (let i = 0; i < this.activeCount; i++) {
       const v = this.vehicles[i];
@@ -418,19 +447,12 @@ export class Traffic {
               v.pursuingTarget = c;
             }
           }
-          // If player hits someone near police, police briefly chase the player too!
-          if (!v.pursuingTarget && playerCar.physics.justCollided > 0.3) {
-            const dp = Math.hypot(px - v.x, pz - v.z);
-            if (dp < 110) {
-              v.pursuingTarget = playerCar;
-            }
-          }
+          // (Player wanted pursuit recruitment handled above by 5-star system)
         }
 
         if (v.pursuingTarget) {
           pursuits++;
           const isPlayer = v.pursuingTarget === playerCar;
-          if (isPlayer) chasingPlayer = true;
           const tx = isPlayer ? px : v.pursuingTarget.x;
           const tz = isPlayer ? pz : v.pursuingTarget.z;
           const dx = tx - v.x;
@@ -438,17 +460,28 @@ export class Traffic {
           const dist = Math.hypot(dx, dz);
 
           if (!isPlayer && dist < 8.5) {
-            // Pull over the red-light runner!!
             v.pursuingTarget.pulledOverTimer = 6.0;
             v.pulledOverTimer = 6.0;
             v.pursuingTarget = null;
             v.tlMat.emissiveIntensity = 4.5;
             continue;
           }
-          if (isPlayer && dist > 165) {
-            v.pursuingTarget = null;
+          if (isPlayer) {
+            if (dist < 115) policeCloseToPlayer = true;
+            const chaseSpeed = 24 + playerStars * 2.8;
+            const nx = dx / (dist || 1);
+            const nz = dz / (dist || 1);
+            v.x += nx * chaseSpeed * dt;
+            v.z += nz * chaseSpeed * dt;
+            v.yaw = Math.atan2(nx, nz);
+            v.y = getGroundHeight(v.x, v.z);
+            v.mesh.position.set(v.x, v.y, v.z);
+            v.mesh.rotation.y = v.yaw;
+            const spin = (chaseSpeed / 0.33) * dt;
+            for (const w of v.wheels) w.rotation.x += spin;
+            continue;
           } else {
-            const chaseSpeed = isPlayer ? 27 : 29;
+            const chaseSpeed = 29;
             const nx = dx / (dist || 1);
             const nz = dz / (dist || 1);
             v.x += nx * chaseSpeed * dt;
@@ -564,7 +597,21 @@ export class Traffic {
       v.mesh.rotation.y = v.yaw;
     }
 
+    // Escape countdown when no police cruisers are close to player
+    if (playerStars > 0) {
+      if (policeCloseToPlayer) {
+        playerCar.physics.escapeTimer = 9.0;
+      } else {
+        playerCar.physics.escapeTimer -= dt;
+        if (playerCar.physics.escapeTimer <= 0) {
+          playerCar.physics.wantedStars = 0;
+          playerCar.physics.triggerCallout?.('ESCAPED! +500', '#22c55e', 500, false);
+        }
+      }
+    }
+
+    playerCar.physics.policeChasingCount = chasingPlayerCount;
     this.activePursuitCount = pursuits;
-    this.policeChasingPlayer = chasingPlayer;
+    this.policeChasingPlayer = chasingPlayerCount > 0;
   }
 }

@@ -9,8 +9,8 @@ export class SceneManager {
     this.camera = new THREE.PerspectiveCamera(
       62,
       window.innerWidth / window.innerHeight,
-      0.2,
-      480
+      0.25,
+      400
     );
 
     this.renderer = new THREE.WebGLRenderer({

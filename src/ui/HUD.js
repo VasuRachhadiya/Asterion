@@ -26,6 +26,9 @@ export class HUD {
         <div class="hud-pill"><span class="hud-lbl">CAMERA [C]</span><span id="hud-camera">Chase</span></div>
         <div class="hud-pill"><span class="hud-lbl">LIGHTS [L]</span><span id="hud-lights">LOW</span></div>
         <div class="hud-pill"><span class="hud-lbl">MODE</span><span id="hud-mode">Free Roam</span></div>
+        <div class="wanted-stars-box" id="wanted-stars-box" aria-label="Wanted level">
+          <span class="w-star">★</span><span class="w-star">★</span><span class="w-star">★</span><span class="w-star">★</span><span class="w-star">★</span>
+        </div>
         <div class="hud-pill mode-extra" id="hud-wanted" style="display:none;"></div>
         <div class="hud-pill mode-extra" id="hud-mode-extra" style="display:none;"></div>
       </div>
@@ -98,6 +101,8 @@ export class HUD {
     this.$camera = this.el.querySelector('#hud-camera');
     this.$lights = this.el.querySelector('#hud-lights');
     this.$mode = this.el.querySelector('#hud-mode');
+    this.$wantedBox = this.el.querySelector('#wanted-stars-box');
+    this.$stars = this.el.querySelectorAll('.w-star');
     this.$wanted = this.el.querySelector('#hud-wanted');
     this.$modeExtra = this.el.querySelector('#hud-mode-extra');
     this.$vignette = this.el.querySelector('#speed-vignette');
@@ -162,10 +167,21 @@ export class HUD {
     if (this.$lights) this.$lights.textContent = (car.headlightMode || 'low').toUpperCase();
     this.$mode.textContent = modeLabel;
 
+    const stars = Math.min(5, Math.ceil(p.wantedStars || 0));
+    if (this.$wantedBox) {
+      this.$wantedBox.style.display = stars > 0 ? 'flex' : 'none';
+      this.$wantedBox.classList.toggle('alert', stars > 0 && policeChasing);
+      this.$stars.forEach((starEl, idx) => {
+        starEl.classList.toggle('lit', idx < stars);
+      });
+    }
     if (this.$wanted) {
-      if (policeChasing) {
+      if (stars > 0 && policeChasing) {
         this.$wanted.style.display = 'flex';
-        this.$wanted.textContent = '★ WANTED — POLICE PURSUIT!';
+        this.$wanted.textContent = `${p.policeChasingCount || 1} POLICE CHASING`;
+      } else if (stars > 0) {
+        this.$wanted.style.display = 'flex';
+        this.$wanted.textContent = `EVADING (${Math.max(1, Math.ceil(p.escapeTimer || 0))}s)`;
       } else if (activePursuits > 0) {
         this.$wanted.style.display = 'flex';
         this.$wanted.textContent = `POLICE CHASING VIOLATOR (${activePursuits})`;

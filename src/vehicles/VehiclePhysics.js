@@ -59,6 +59,11 @@ export class VehiclePhysics {
     this.justNearMissed = false;
     this.justCollided = 0;
 
+    // GTA-style 5-Star Police Wanted System
+    this.wantedStars = 0; // 0..5 float
+    this.escapeTimer = 0;
+    this.policeChasingCount = 0;
+
     // Suspension visual offsets
     this.pitch = 0;
     this.roll = 0;
@@ -77,6 +82,11 @@ export class VehiclePhysics {
         this.comboMultiplier = Math.min(5, this.comboMultiplier + 1);
       }
     }
+  }
+
+  addWantedHeat(amount = 1.0) {
+    this.wantedStars = Math.min(5.0, this.wantedStars + amount);
+    this.escapeTimer = 9.0;
   }
 
   notifyCollision(impactSpeed) {
