@@ -187,6 +187,7 @@ export class MainMenu {
           <div><span>Space</span><strong>Handbrake / Drift</strong></div>
           <div><span>Shift / N</span><strong>Nitrous Boost</strong></div>
           <div><span>C</span><strong>Cycle Camera (5 Views)</strong></div>
+          <div><span>L</span><strong>Headlights (Low / High / Off)</strong></div>
           <div><span>B</span><strong>Look Behind</strong></div>
           <div><span>R</span><strong>Reset to Nearest Road</strong></div>
           <div><span>M</span><strong>Toggle Mini-Map</strong></div>

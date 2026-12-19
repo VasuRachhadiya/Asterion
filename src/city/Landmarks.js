@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PersonFactory } from './PersonFactory.js';
 
 function makeSignTexture(text, bg, fg) {
   const canvas = document.createElement('canvas');
@@ -34,6 +35,7 @@ export class Landmarks {
     this.ferrisWheel = null;
     this.carousel = null;
     this.carouselPods = [];
+    this.peopleRigs = [];
 
     this._buildHospital(100, -200);
     this._buildPoliceStation(100, 0);
@@ -124,36 +126,19 @@ export class Landmarks {
     this.group.add(g);
   }
 
-  _buildPersonProp(x, z, shirtColor, hasBackpack = false) {
-    const g = new THREE.Group();
-    const torso = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.56, 0.22),
-      new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.72 })
-    );
-    torso.position.y = 0.96;
-    g.add(torso);
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xd9a78b, roughness: 0.8 })
-    );
-    head.position.y = 1.44;
-    g.add(head);
-    const legs = new THREE.Mesh(
-      new THREE.BoxGeometry(0.30, 0.66, 0.18),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
-    );
-    legs.position.y = 0.34;
-    g.add(legs);
-    if (hasBackpack) {
-      const pack = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.38, 0.15),
-        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 })
-      );
-      pack.position.set(0, 0.96, -0.17);
-      g.add(pack);
-    }
-    g.position.set(x, 0, z);
-    this.group.add(g);
+  _buildPersonProp(x, z, shirtColor, hasBackpack = false, role = 'civilian', action = null) {
+    const seed = Math.abs(Math.round(x * 7 + z * 13));
+    const rig = PersonFactory.createPerson(seed, {
+      shirtColor,
+      hasBackpack,
+      role,
+      action: action || ['talk', 'wave', 'phone', 'look'][seed % 4],
+      showUmbrella: false
+    });
+    rig.mesh.position.set(x, 0, z);
+    rig.mesh.rotation.y = (seed % 8) * (Math.PI / 4);
+    this.group.add(rig.mesh);
+    this.peopleRigs.push(rig);
   }
 
   _buildHospital(cx, cz) {
@@ -186,8 +171,8 @@ export class Landmarks {
     this._makeSignBox('CITY HOSPITAL', '#0f172a', '#ff3b5c', 15, 3.6, cx, 7.6, cz + 17.3);
     this._buildVehicleProp(cx - 12, cz + 22, Math.PI / 2, 0xf8fafc, 0xff2244, true, 'car');
     this._buildVehicleProp(cx + 12, cz + 22, -Math.PI / 2, 0xf8fafc, 0xff2244, true, 'car');
-    this._buildPersonProp(cx - 3, cz + 19, 0x10b981, false);
-    this._buildPersonProp(cx + 3, cz + 19, 0xf8fafc, false);
+    this._buildPersonProp(cx - 3, cz + 19, 0x059669, false, 'emt', 'talk');
+    this._buildPersonProp(cx + 3, cz + 19, 0xf8fafc, false, 'emt', 'wave');
   }
 
   _buildPoliceStation(cx, cz) {
@@ -206,9 +191,9 @@ export class Landmarks {
     this._makeSignBox('POLICE PRECINCT', '#09152b', '#38bdf8', 15, 3.6, cx, 11.2, cz + 15.3);
     this._buildVehicleProp(cx - 10, cz + 19, Math.PI / 2, 0x0f172a, 0xf8fafc, true, 'car');
     this._buildVehicleProp(cx + 10, cz + 19, -Math.PI / 2, 0x0f172a, 0xf8fafc, true, 'car');
-    this._buildPersonProp(cx - 4, cz + 16.5, 0x1d4ed8, false);
-    this._buildPersonProp(cx, cz + 16.8, 0x1d4ed8, false);
-    this._buildPersonProp(cx + 4, cz + 16.5, 0x1d4ed8, false);
+    this._buildPersonProp(cx - 4, cz + 16.5, 0x1e3a8a, false, 'police', 'look');
+    this._buildPersonProp(cx, cz + 16.8, 0x1e3a8a, false, 'police', 'wave');
+    this._buildPersonProp(cx + 4, cz + 16.5, 0x1e3a8a, false, 'police', 'talk');
   }
 
   _buildSchool(cx, cz) {
@@ -233,7 +218,14 @@ export class Landmarks {
     this._buildVehicleProp(cx - 14, cz + 18, Math.PI / 2, 0xfacc15, 0xfacc15, false, 'bus');
     const shirtColors = [0x38bdf8, 0xf43f5e, 0x22c55e, 0xa855f7, 0xf97316, 0xec4899];
     for (let i = 0; i < 8; i++) {
-      this._buildPersonProp(cx - 5 + i * 2.8, cz + 13 + (i % 2) * 3.0, shirtColors[i % shirtColors.length], true);
+      this._buildPersonProp(
+        cx - 5 + i * 2.8,
+        cz + 13 + (i % 2) * 3.0,
+        shirtColors[i % shirtColors.length],
+        true,
+        'student',
+        ['talk', 'wave', 'phone', 'look'][i % 4]
+      );
     }
   }
 
@@ -560,6 +552,11 @@ export class Landmarks {
       for (const cp of this.carouselPods) {
         cp.mesh.position.y = 2.4 + Math.sin(time * 2.8 + cp.phase) * 0.55;
       }
+    }
+
+    // Animate all landmark NPCs (police, EMTs, students, shoppers, park visitors)
+    for (let i = 0; i < this.peopleRigs.length; i++) {
+      PersonFactory.animate(this.peopleRigs[i], time, false);
     }
 
     if (this.trainGroup) {

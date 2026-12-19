@@ -227,11 +227,13 @@ export class CarFactory {
     }));
 
     const headlightMat = getSharedMat('headlight', () => new THREE.MeshBasicMaterial({
-      color: 0xf0f9ff
+      color: 0xffffff,
+      toneMapped: false
     }));
 
     const drlMat = getSharedMat('drl_blade', () => new THREE.MeshBasicMaterial({
-      color: 0x38bdf8
+      color: 0x7ae7ff,
+      toneMapped: false
     }));
 
     const taillightMat = new THREE.MeshStandardMaterial({

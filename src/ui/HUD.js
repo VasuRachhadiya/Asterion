@@ -24,6 +24,7 @@ export class HUD {
         <div class="hud-pill"><span class="hud-lbl">DISTRICT</span><span id="hud-district">Midtown & Downtown</span></div>
         <div class="hud-pill"><span class="hud-lbl">WEATHER [V]</span><span id="hud-weather">Neon Rain</span></div>
         <div class="hud-pill"><span class="hud-lbl">CAMERA [C]</span><span id="hud-camera">Chase</span></div>
+        <div class="hud-pill"><span class="hud-lbl">LIGHTS [L]</span><span id="hud-lights">LOW</span></div>
         <div class="hud-pill"><span class="hud-lbl">MODE</span><span id="hud-mode">Free Roam</span></div>
         <div class="hud-pill mode-extra" id="hud-mode-extra" style="display:none;"></div>
       </div>
@@ -94,6 +95,7 @@ export class HUD {
     this.$district = this.el.querySelector('#hud-district');
     this.$weather = this.el.querySelector('#hud-weather');
     this.$camera = this.el.querySelector('#hud-camera');
+    this.$lights = this.el.querySelector('#hud-lights');
     this.$mode = this.el.querySelector('#hud-mode');
     this.$modeExtra = this.el.querySelector('#hud-mode-extra');
     this.$vignette = this.el.querySelector('#speed-vignette');
@@ -155,6 +157,7 @@ export class HUD {
     this.$district.textContent = getDistrictAt(p.x, p.z);
     this.$weather.textContent = weatherLabel;
     this.$camera.textContent = cameraLabel;
+    if (this.$lights) this.$lights.textContent = (car.headlightMode || 'low').toUpperCase();
     this.$mode.textContent = modeLabel;
 
     if (modeExtraText) {

@@ -87,51 +87,101 @@ export class Car {
     this.underglow.position.set(0, 0.06, 0);
     this.mesh.add(this.underglow);
 
-    // Dual Tapered Headlight Ground Beams (left + right warm-white LED cones)
-    const beamTex = createHeadlightBeamTexture();
-    const beamGeo = new THREE.PlaneGeometry(4.4, 24);
-    beamGeo.rotateX(-Math.PI / 2);
-    this.beamMat = new THREE.MeshBasicMaterial({
-      map: beamTex,
+    // Realistic 3D Volumetric Headlight Beam Cones (cuts softly through rainy night air!)
+    const volGeo = new THREE.ConeGeometry(3.4, 28, 16, 1, true);
+    volGeo.translate(0, -14, 0);
+    volGeo.rotateX(Math.PI / 2); // Tip at origin (0,0,0), opening forward toward +Z!
+    this.volBeamUniforms = {
+      uColor: { value: new THREE.Color(0xfff4dc) },
+      uOpacity: { value: 0.16 }
+    };
+    this.volBeamMat = new THREE.ShaderMaterial({
+      uniforms: this.volBeamUniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPos.xyz;
+          vNormalV = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        void main() {
+          // Soft axial fade from lens (vUv.y = 1) down to beam end (vUv.y = 0)
+          float along = pow(clamp(vUv.y, 0.0, 1.0), 1.65);
+          // Soft Fresnel edge fade so cone edges never look hard/polygonal!
+          float fres = pow(abs(dot(normalize(vNormalV), normalize(vViewPos))), 1.5);
+          float alpha = along * fres * uOpacity;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `
+    });
+    this.beamGroup = new THREE.Group();
+    for (const bx of [-0.56, 0.56]) {
+      const cone = new THREE.Mesh(volGeo, this.volBeamMat);
+      cone.position.set(bx, 0.42, 2.30);
+      cone.rotation.x = 0.055; // angled gently toward road surface ahead
+      this.beamGroup.add(cone);
+    }
+    this.visual.bodyGroup.add(this.beamGroup);
+
+    // Dual Ground-Lit Road Projection (soft overlapping elliptical pools — NOT flat sharp rectangles)
+    const poolTex = createGlowSpriteTexture('rgba(255,248,224,0.52)', 'rgba(200,230,255,0.14)');
+    const poolGeo = new THREE.PlaneGeometry(8.5, 28);
+    poolGeo.rotateX(-Math.PI / 2);
+    this.roadPoolMat = new THREE.MeshBasicMaterial({
+      map: poolTex,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
-    this.beamGroup = new THREE.Group();
-    for (const bx of [-0.62, 0.62]) {
-      const bm = new THREE.Mesh(beamGeo, this.beamMat);
-      bm.position.set(bx, 0.085, 14.0);
-      this.beamGroup.add(bm);
-    }
-    this.mesh.add(this.beamGroup);
+    this.roadPool = new THREE.Mesh(poolGeo, this.roadPoolMat);
+    this.roadPool.position.set(0, 0.085, 16.5);
+    this.mesh.add(this.roadPool);
 
-    // Real Headlight SpotLight pair (physically-calibrated high candela for wet asphalt & buildings!)
+    // Real High-Power Headlight SpotLight Pair (illuminates roads, traffic, walls & people ahead!)
+    this.headlightMode = 'low'; // 'low' | 'high' | 'off'
     this.headlightGroup = new THREE.Group();
-    this.headlightLeft = new THREE.SpotLight(0xfff4dc, 165, 88, Math.PI / 5.2, 0.68, 1.25);
-    this.headlightLeft.position.set(-0.60, 0.56, 2.28);
-    this.headlightLeft.target.position.set(-0.60, -0.3, 28);
+    this.headlightLeft = new THREE.SpotLight(0xfff5e0, 260, 105, Math.PI / 5.4, 0.65, 1.05);
+    this.headlightLeft.position.set(-0.56, 0.54, 2.36);
+    this.headlightLeft.target.position.set(-0.45, -0.35, 42);
     this.headlightGroup.add(this.headlightLeft);
     this.headlightGroup.add(this.headlightLeft.target);
 
-    this.headlightRight = new THREE.SpotLight(0xfff4dc, 165, 88, Math.PI / 5.2, 0.68, 1.25);
-    this.headlightRight.position.set(0.60, 0.56, 2.28);
-    this.headlightRight.target.position.set(0.60, -0.3, 28);
+    this.headlightRight = new THREE.SpotLight(0xfff5e0, 260, 105, Math.PI / 5.4, 0.65, 1.05);
+    this.headlightRight.position.set(0.56, 0.54, 2.36);
+    this.headlightRight.target.position.set(0.45, -0.35, 42);
     this.headlightGroup.add(this.headlightRight);
     this.headlightGroup.add(this.headlightRight.target);
-    this.mesh.add(this.headlightGroup);
+    this.visual.bodyGroup.add(this.headlightGroup);
 
-    // Crisp Headlight Lens Flares & Tail-Light Glow Halos (additive sprites)
+    // Crisp Dual Headlight Lens Flares & Tail-Light Glow Halos
     const hlGlowMat = new THREE.SpriteMaterial({
-      map: createGlowSpriteTexture('rgba(255,252,240,0.95)', 'rgba(180,225,255,0.35)'),
+      map: createGlowSpriteTexture('rgba(255,254,244,1.0)', 'rgba(185,228,255,0.42)'),
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
+    this.headlightFlares = [];
     for (const hx of [-0.56, 0.56]) {
       const sp = new THREE.Sprite(hlGlowMat);
-      sp.position.set(hx, 0.40, 2.28);
-      sp.scale.set(0.85, 0.55, 1);
+      sp.position.set(hx, 0.41, 2.32);
+      sp.scale.set(0.95, 0.55, 1);
       this.visual.bodyGroup.add(sp);
+      this.headlightFlares.push(sp);
     }
 
     this.tailGlowMat = new THREE.SpriteMaterial({
@@ -186,11 +236,62 @@ export class Car {
     this.visual.paintMat.color.setHex(hex);
   }
 
-  setHeadlightsEnabled(enabled, intensity = 165) {
-    const val = enabled ? intensity : 0;
-    this.headlightLeft.intensity = val;
-    this.headlightRight.intensity = val;
-    this.beamGroup.visible = true;
+  setHeadlightMode(mode = 'low') {
+    this.headlightMode = mode;
+    const isOff = mode === 'off';
+    const isHigh = mode === 'high';
+
+    this.beamGroup.visible = !isOff;
+    this.roadPool.visible = !isOff;
+    for (const sp of this.headlightFlares) sp.visible = !isOff;
+
+    if (isOff) {
+      this.headlightLeft.intensity = 0;
+      this.headlightRight.intensity = 0;
+      return;
+    }
+
+    const intensity = isHigh ? 420 : 255;
+    const dist = isHigh ? 140 : 105;
+    const angle = isHigh ? Math.PI / 4.2 : Math.PI / 5.4;
+    const targetY = isHigh ? 0.65 : -0.35;
+    const targetZ = isHigh ? 72 : 42;
+
+    this.headlightLeft.intensity = intensity;
+    this.headlightRight.intensity = intensity;
+    this.headlightLeft.distance = dist;
+    this.headlightRight.distance = dist;
+    this.headlightLeft.angle = angle;
+    this.headlightRight.angle = angle;
+    this.headlightLeft.target.position.set(-0.45, targetY, targetZ);
+    this.headlightRight.target.position.set(0.45, targetY, targetZ);
+
+    this.volBeamUniforms.uOpacity.value = isHigh ? 0.24 : 0.14;
+    this.beamGroup.scale.set(isHigh ? 1.28 : 1.0, isHigh ? 1.22 : 1.0, isHigh ? 1.45 : 1.0);
+    this.roadPool.scale.set(isHigh ? 1.35 : 1.0, isHigh ? 1.45 : 1.0, 1);
+    this.roadPool.position.z = isHigh ? 22.0 : 16.0;
+    this.roadPoolMat.opacity = isHigh ? 0.95 : 0.72;
+    const fScale = isHigh ? 1.35 : 0.95;
+    for (const sp of this.headlightFlares) sp.scale.set(fScale, fScale * 0.56, 1);
+  }
+
+  cycleHeadlightMode() {
+    const order = ['low', 'high', 'off'];
+    const next = order[(order.indexOf(this.headlightMode) + 1) % order.length];
+    this.setHeadlightMode(next);
+    return next;
+  }
+
+  setHeadlightsEnabled(enabled) {
+    if (!enabled) {
+      this.headlightLeft.intensity = 0;
+      this.headlightRight.intensity = 0;
+      // Keep crisp volumetric cones + soft road pool even on Low preset!
+      this.beamGroup.visible = this.headlightMode !== 'off';
+      this.roadPool.visible = this.headlightMode !== 'off';
+      return;
+    }
+    this.setHeadlightMode(this.headlightMode === 'off' ? 'low' : this.headlightMode);
   }
 
   syncVisuals(dt = 0.016) {

@@ -133,6 +133,9 @@ export class Game {
       if (this.input.consumePress('KeyT')) {
         this.cameraManager.toggleTour();
       }
+      if (this.input.consumePress('KeyL')) {
+        this.world.playerCar.cycleHeadlightMode();
+      }
       this.cameraManager.lookBack = this.input.isDown('KeyB');
 
       const control = this.cameraManager.tourActive
