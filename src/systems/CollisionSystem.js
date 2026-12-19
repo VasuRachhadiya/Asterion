@@ -47,9 +47,13 @@ export class CollisionSystem {
     if (p.z < -limit) { p.notifyCollision?.(Math.abs(p.vz)); p.z = -limit; p.vz = Math.abs(p.vz) * 0.4; collided = true; }
     if (p.z > limit) { p.notifyCollision?.(Math.abs(p.vz)); p.z = limit; p.vz = -Math.abs(p.vz) * 0.4; collided = true; }
 
-    // 2. Solid Bridge Walls, Guardrails & Piers (fixes driving into bridge sides/underside!)
+    // 2. Airtight Solid Bridge Side Walls, Guardrails & Piers
+    // Cars outside a bridge can NEVER enter sideways at ANY height (ramp, mid, or center)!
     const bridgeHalfW = 9.0;
     let onBridgeSurface = false;
+    const prevZ = p.prevZ ?? p.z;
+    const prevX = p.prevX ?? p.x;
+
     for (let i = 0; i < BRIDGE_ZS.length; i++) {
       const bz = BRIDGE_ZS[i];
       const rx = getRiverCenterX(bz);
@@ -61,23 +65,32 @@ export class CollisionSystem {
       const deckY = 0.012 + BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * t));
       const dz = p.z - bz;
       const adz = Math.abs(dz);
+      const prevAdz = Math.abs(prevZ - bz);
+      const prevAdx = Math.abs(prevX - rx);
 
-      // Case A: Car is BELOW bridge deck — solid concrete side embankment / girder wall!
-      if (deckY > 0.85 && p.y < deckY - 1.15) {
-        if (adz < bridgeHalfW + radius) {
-          const signZ = dz >= 0 ? 1 : -1;
-          // If car is outside bridge sides, push it cleanly away from the solid bridge wall
-          if (adx > 38 || p.y >= -0.6) {
+      // Was the car legitimately on this bridge (or entering straight from the open road end)?
+      const enteredFromRoadEnd = prevAdx >= BRIDGE_HALF_SPAN - 0.5 && prevAdz <= bridgeHalfW;
+      const wasInsideDeck = (p.onBridge || enteredFromRoadEnd) && prevAdz <= bridgeHalfW + 0.25 && p.y >= deckY - 1.35;
+
+      // Case A: Car is OUTSIDE the bridge side OR BELOW the bridge deck!
+      // Solid full-length barrier from -BRIDGE_HALF_SPAN to +BRIDGE_HALF_SPAN (blocks ramps too!).
+      if (!wasInsideDeck && adx < BRIDGE_HALF_SPAN - 0.25) {
+        if (adz < bridgeHalfW + radius && p.y < deckY + 1.25) {
+          const signZ = (prevZ - bz) !== 0 ? Math.sign(prevZ - bz) : (dz >= 0 ? 1 : -1);
+          // Push completely outside the bridge wall/guardrail
+          if (prevAdz >= bridgeHalfW - 0.5 || p.y < deckY - 1.0) {
             p.z = bz + signZ * (bridgeHalfW + radius);
             if (p.vz * signZ < 0) {
               p.notifyCollision?.(Math.abs(p.vz));
               p.vz = -p.vz * 0.45;
               p.vx *= 0.85;
             }
+            // Keep grounded at ground/river level instead of teleporting up!
+            if (p.y > 0 && p.y < deckY) p.y = 0;
             collided = true;
           }
         }
-        // River piers under the bridge
+        // Solid river piers underneath the bridge
         for (const px of [-24, 24]) {
           const pdx = p.x - (rx + px);
           const pdz = p.z - bz;
@@ -97,12 +110,11 @@ export class CollisionSystem {
         continue;
       }
 
-      // Case B: Car is ON the bridge deck — enforce solid side guardrails!
-      // (Airborne jumps higher than deckY + 1.15 can still fly over the rail into the river!)
-      if (adz <= bridgeHalfW + 0.6) {
+      // Case B: Car is legitimately ON the bridge deck — enforce solid side guardrails!
+      if (adz <= bridgeHalfW + 0.6 && p.y >= deckY - 1.35) {
         onBridgeSurface = true;
-        const railLimit = bridgeHalfW - radius * 0.72; // keeps car body solidly inside guardrail
-        if (p.y < deckY + 1.15 && adz > railLimit) {
+        const railLimit = bridgeHalfW - radius * 0.72;
+        if (p.y < deckY + 1.25 && adz > railLimit) {
           const signZ = dz >= 0 ? 1 : -1;
           p.z = bz + signZ * railLimit;
           if (p.vz * signZ > 0) {
@@ -114,6 +126,7 @@ export class CollisionSystem {
         }
       }
     }
+    p.onBridge = onBridgeSurface;
 
     // 3. Curved River seawalls (block ground cars off-bridge; airborne cars fly into the river!)
     if (!onBridgeSurface && !p.isAirborne && p.y >= -0.3) {

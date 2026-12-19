@@ -58,15 +58,19 @@ export function getDistrictAt(x, z) {
  * Returns drivable surface height at (x, z), including elevated bridges over the river.
  * If currentY is passed, cars underneath an elevated bridge stay below it instead of snapping up inside it!
  */
-export function getGroundHeight(x, z, currentY = 999) {
+export function getGroundHeight(x, z, currentY = 999, prevZ = null, wasOnBridge = true) {
   const rx = getRiverCenterX(z);
   const dx = Math.abs(x - rx);
   if (dx < BRIDGE_HALF_SPAN) {
     for (let i = 0; i < BRIDGE_ZS.length; i++) {
-      if (Math.abs(z - BRIDGE_ZS[i]) <= 9.2) {
+      const bz = BRIDGE_ZS[i];
+      if (Math.abs(z - bz) <= 9.2) {
         const t = dx / BRIDGE_HALF_SPAN; // 0 at center, 1 at ends
         const deckY = 0.012 + BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * t));
-        // Only snap onto bridge deck if approaching smoothly along the ramp or already near/above deck height
+        // Prevent snapping onto a bridge deck from OUTSIDE its side guardrails!
+        if (prevZ !== null && !wasOnBridge && Math.abs(prevZ - bz) > 8.6 && currentY < deckY + 1.2) {
+          continue;
+        }
         if (currentY >= deckY - 1.35 || deckY <= 0.85) {
           return deckY;
         }

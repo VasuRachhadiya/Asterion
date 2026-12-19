@@ -6,9 +6,12 @@ export class VehiclePhysics {
 
   reset(x = 0, z = -100, heading = -Math.PI / 2) {
     this.x = x;
+    this.prevX = x;
     this.y = 0;
     this.vy = 0;
     this.z = z;
+    this.prevZ = z;
+    this.onBridge = false;
     this.isAirborne = false;
     this.airTime = 0;
     this.justLanded = 0; // landing impact strength (0..1)
@@ -237,12 +240,14 @@ export class VehiclePhysics {
       this.heading += yawRate * 0.18 * dt;
     }
 
+    this.prevX = this.x;
+    this.prevZ = this.z;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
 
     // Vertical jump, gravity, air-time stunt bonus & landing suspension thump
     const prevGroundY = this.y;
-    const targetY = getGroundHeight ? getGroundHeight(this.x, this.z, prevGroundY) : 0;
+    const targetY = getGroundHeight ? getGroundHeight(this.x, this.z, prevGroundY, this.prevZ, this.onBridge) : 0;
 
     if (!this.isAirborne && prevGroundY > targetY + 0.16 && Math.hypot(this.vx, this.vz) > 16) {
       this.isAirborne = true;
