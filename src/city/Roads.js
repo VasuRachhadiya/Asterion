@@ -397,7 +397,7 @@ export class Roads {
   }
 
   _buildBridges() {
-    const segs = 40;
+    const segs = 64;
     const bridgeW = 18;
     const stepX = (BRIDGE_HALF_SPAN * 2) / segs;
 

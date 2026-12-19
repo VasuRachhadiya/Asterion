@@ -293,7 +293,8 @@ export class Car {
   syncVisuals(dt = 0.016) {
     const p = this.physics;
     this.mesh.position.set(p.x, p.y, p.z);
-    this.mesh.rotation.set(0, p.heading, 0);
+    this.mesh.rotation.order = 'YXZ';
+    this.mesh.rotation.set(p.slopePitch || 0, p.heading, 0);
 
     this.visual.bodyGroup.rotation.x = p.pitch;
     this.visual.bodyGroup.rotation.z = p.roll;

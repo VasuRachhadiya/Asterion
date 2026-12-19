@@ -176,12 +176,13 @@ export class HUD {
       });
     }
     if (this.$wanted) {
+      const secs = Math.max(1, Math.ceil(p.escapeTimer || 0));
       if (stars > 0 && policeChasing) {
         this.$wanted.style.display = 'flex';
-        this.$wanted.textContent = `${p.policeChasingCount || 1} POLICE CHASING`;
+        this.$wanted.textContent = `${p.policeChasingCount || 1} POLICE • CLEAR IN ${secs}s`;
       } else if (stars > 0) {
         this.$wanted.style.display = 'flex';
-        this.$wanted.textContent = `EVADING (${Math.max(1, Math.ceil(p.escapeTimer || 0))}s)`;
+        this.$wanted.textContent = `EVADING • CLEAR IN ${secs}s`;
       } else if (activePursuits > 0) {
         this.$wanted.style.display = 'flex';
         this.$wanted.textContent = `POLICE CHASING VIOLATOR (${activePursuits})`;

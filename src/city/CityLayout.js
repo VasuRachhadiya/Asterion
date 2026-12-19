@@ -76,26 +76,31 @@ export function getDistrictAt(x, z) {
  * If currentY is passed, cars underneath an elevated bridge stay below it instead of snapping up inside it!
  */
 export function getGroundHeight(x, z, currentY = 999, prevZ = null, wasOnBridge = true) {
-  const rx = getRiverCenterX(z);
-  const dx = Math.abs(x - rx);
-  if (dx < BRIDGE_HALF_SPAN) {
-    for (let i = 0; i < BRIDGE_ZS.length; i++) {
-      const bz = BRIDGE_ZS[i];
-      if (Math.abs(z - bz) <= 9.2) {
+  for (let i = 0; i < BRIDGE_ZS.length; i++) {
+    const bz = BRIDGE_ZS[i];
+    // CRITICAL FIX: Match Roads.js & CollisionSystem.js by centering each bridge at getRiverCenterX(bz)!
+    // Using getRiverCenterX(z) shifted the physics ramp sideways by ~1.9m on curved river bends.
+    const bridgeRx = getRiverCenterX(bz);
+    const dx = Math.abs(x - bridgeRx);
+    if (dx < BRIDGE_HALF_SPAN) {
+      // Slightly wider lookup when already on the bridge so grazing a guardrail never drops to -1.8 before clamp
+      const halfW = wasOnBridge ? 10.8 : 9.4;
+      if (Math.abs(z - bz) <= halfW) {
         const t = dx / BRIDGE_HALF_SPAN; // 0 at center, 1 at ends
         const deckY = 0.012 + BRIDGE_MAX_HEIGHT * 0.5 * (1 + Math.cos(Math.PI * t));
         // Prevent snapping onto a bridge deck from OUTSIDE its side guardrails!
         if (prevZ !== null && !wasOnBridge && Math.abs(prevZ - bz) > 8.6 && currentY < deckY + 1.2) {
           continue;
         }
-        if (currentY >= deckY - 1.35 || deckY <= 0.85) {
+        if (currentY >= deckY - 1.85 || deckY <= 0.85) {
           return deckY;
         }
       }
     }
   }
   // Inside the river channel -> river bed / water level
-  if (dx < getRiverHalfWidth()) {
+  const riverDx = Math.abs(x - getRiverCenterX(z));
+  if (riverDx < getRiverHalfWidth()) {
     return -1.8;
   }
   return 0;

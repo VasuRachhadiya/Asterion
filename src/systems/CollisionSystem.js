@@ -69,8 +69,8 @@ export class CollisionSystem {
       const prevAdx = Math.abs(prevX - rx);
 
       // Was the car legitimately on this bridge (or entering straight from the open road end)?
-      const enteredFromRoadEnd = prevAdx >= BRIDGE_HALF_SPAN - 0.5 && prevAdz <= bridgeHalfW;
-      const wasInsideDeck = (p.onBridge || enteredFromRoadEnd) && prevAdz <= bridgeHalfW + 0.25 && p.y >= deckY - 1.35;
+      const enteredFromRoadEnd = prevAdx >= BRIDGE_HALF_SPAN - 4.0 && prevAdz <= bridgeHalfW + 0.5;
+      const wasInsideDeck = (p.onBridge || enteredFromRoadEnd) && prevAdz <= bridgeHalfW + 1.8 && p.y >= deckY - 2.0;
 
       // Case A: Car is OUTSIDE the bridge side OR BELOW the bridge deck!
       // Solid full-length barrier from -BRIDGE_HALF_SPAN to +BRIDGE_HALF_SPAN (blocks ramps too!).
@@ -110,9 +110,12 @@ export class CollisionSystem {
         continue;
       }
 
-      // Case B: Car is legitimately ON the bridge deck — enforce solid side guardrails!
-      if (adz <= bridgeHalfW + 0.6 && p.y >= deckY - 1.35) {
+      // Case B: Car is legitimately ON the bridge deck — enforce solid side guardrails & prevent dipping under deck!
+      if (adz <= bridgeHalfW + 1.8 && p.y >= deckY - 2.0) {
         onBridgeSurface = true;
+        if (!p.isAirborne && p.y < deckY) {
+          p.y = deckY;
+        }
         const railLimit = bridgeHalfW - radius * 0.72;
         if (p.y < deckY + 1.25 && adz > railLimit) {
           const signZ = dz >= 0 ? 1 : -1;

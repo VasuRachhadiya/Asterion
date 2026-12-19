@@ -62,10 +62,12 @@ export class VehiclePhysics {
     // GTA-style 5-Star Police Wanted System
     this.wantedStars = 0; // 0..5 float
     this.escapeTimer = 0;
+    this.escapeDuration = 12.0;
     this.policeChasingCount = 0;
 
-    // Suspension visual offsets
+    // Suspension & bridge-slope visual offsets
     this.pitch = 0;
+    this.slopePitch = 0;
     this.roll = 0;
     this.heave = 0;
     this.heaveVel = 0;
@@ -86,7 +88,10 @@ export class VehiclePhysics {
 
   addWantedHeat(amount = 1.0) {
     this.wantedStars = Math.min(5.0, this.wantedStars + amount);
-    this.escapeTimer = 9.0;
+    // Clean-escape time limit: scales gently by star level (12s at 1★ up to 20s at 5★).
+    // Counts down continuously whenever you don't hit people/cars/police!
+    this.escapeDuration = Math.min(20.0, 10.0 + Math.ceil(this.wantedStars) * 2.0);
+    this.escapeTimer = this.escapeDuration;
   }
 
   notifyCollision(impactSpeed) {
@@ -259,7 +264,7 @@ export class VehiclePhysics {
     const prevGroundY = this.y;
     const targetY = getGroundHeight ? getGroundHeight(this.x, this.z, prevGroundY, this.prevZ, this.onBridge) : 0;
 
-    if (!this.isAirborne && prevGroundY > targetY + 0.16 && Math.hypot(this.vx, this.vz) > 16) {
+    if (!this.isAirborne && prevGroundY > targetY + 0.26 && Math.hypot(this.vx, this.vz) > 18) {
       this.isAirborne = true;
       this.airTime = 0;
       this.vy = Math.max(2.8, ((targetY - prevGroundY) / Math.max(0.01, dt)) * 0.22);
@@ -359,6 +364,19 @@ export class VehiclePhysics {
       const inGearRatio = Math.max(0, Math.min(1.08, (ratio - gearMin) * 6));
       this.rpm = Math.round(1850 + Math.min(1, inGearRatio) * 5850 + (throttle ? 420 : 0) + (this.isBoosting ? 480 : 0));
     }
+
+    // Match chassis pitch to bridge/ramp slope so bumpers & wheels NEVER sink into the deck!
+    let targetSlopePitch = 0;
+    if (!this.isAirborne && getGroundHeight) {
+      const fSin = Math.sin(this.heading);
+      const fCos = Math.cos(this.heading);
+      const yF = getGroundHeight(this.x + fSin * 1.4, this.z + fCos * 1.4, this.y + 0.6, this.prevZ, this.onBridge);
+      const yR = getGroundHeight(this.x - fSin * 1.4, this.z - fCos * 1.4, this.y + 0.6, this.prevZ, this.onBridge);
+      if (Math.abs(yF - yR) < 1.5) {
+        targetSlopePitch = -Math.atan2(yF - yR, 2.8);
+      }
+    }
+    this.slopePitch += (targetSlopePitch - this.slopePitch) * Math.min(1, dt * 16);
 
     // Spring-damped suspension pitch, roll & landing heave
     const targetPitch = -this.weightTransfer * 0.032 - (this.isAirborne ? Math.max(-0.18, Math.min(0.18, this.vy * 0.02)) : 0);

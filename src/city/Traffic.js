@@ -746,16 +746,15 @@ export class Traffic {
       pa.mesh.position.set(pa.x, pa.y, pa.z);
     }
 
-    // Escape countdown when no police cruisers are close to player
+    // Clean-escape countdown: ALWAYS ticks down while you don't hit people, police, or cars!
+    // Outrunning police (>115m away) drains the timer 1.6x faster.
     if (playerStars > 0) {
-      if (policeCloseToPlayer) {
-        playerCar.physics.escapeTimer = 9.0;
-      } else {
-        playerCar.physics.escapeTimer -= dt;
-        if (playerCar.physics.escapeTimer <= 0) {
-          playerCar.physics.wantedStars = 0;
-          playerCar.physics.triggerCallout?.('ESCAPED! +500', '#22c55e', 500, false);
-        }
+      const drainRate = policeCloseToPlayer ? 1.0 : 1.6;
+      playerCar.physics.escapeTimer = Math.max(0, playerCar.physics.escapeTimer - dt * drainRate);
+      if (playerCar.physics.escapeTimer <= 0) {
+        playerCar.physics.wantedStars = 0;
+        playerCar.physics.escapeTimer = 0;
+        playerCar.physics.triggerCallout?.('ESCAPED! +500', '#22c55e', 500, false);
       }
     }
 
