@@ -61,16 +61,17 @@ export class Car {
     this.triangleCount = CarFactory.countTriangles(this.mesh);
     this.backfireTimer = 0;
 
-    // Grounded Contact Shadow Blob (looks crisp at 60 FPS even without shadow maps)
-    const shadowGeo = new THREE.PlaneGeometry(2.65, 5.4);
+    // Removed wide protruding rear shadow plane; tight subtle under-chassis shadow only
+    const shadowGeo = new THREE.PlaneGeometry(2.05, 4.35);
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = new THREE.MeshBasicMaterial({
       map: createContactShadowTexture(),
       transparent: true,
+      opacity: 0.55,
       depthWrite: false
     });
     this.contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
-    this.contactShadow.position.set(0, 0.055, 0);
+    this.contactShadow.position.set(0, 0.045, 0);
     this.mesh.add(this.contactShadow);
 
     // Subtle Underbody Neon Glow (tints with Overdrive!)
@@ -87,10 +88,11 @@ export class Car {
     this.underglow.position.set(0, 0.06, 0);
     this.mesh.add(this.underglow);
 
-    // Realistic 3D Volumetric Headlight Beam Cones (cuts softly through rainy night air!)
-    const volGeo = new THREE.ConeGeometry(3.4, 28, 16, 1, true);
-    volGeo.translate(0, -14, 0);
-    volGeo.rotateX(Math.PI / 2); // Tip at origin (0,0,0), opening forward toward +Z!
+    // Realistic 3D Volumetric Headlight Beam Cones pointing FORWARD (+Z)!
+    // CRITICAL FIX: ConeGeometry apex is at +Y, base at -Y -> rotateX(-PI/2) aims base to +Z forward!
+    const volGeo = new THREE.ConeGeometry(3.2, 26, 16, 1, true);
+    volGeo.translate(0, -13, 0);
+    volGeo.rotateX(-Math.PI / 2);
     this.volBeamUniforms = {
       uColor: { value: new THREE.Color(0xfff4dc) },
       uOpacity: { value: 0.16 }
@@ -129,11 +131,16 @@ export class Car {
         }
       `
     });
+    const isSUV = spec.style === 'suv';
+    const hlY = isSUV ? 0.68 : 0.42;
+    const hlZ = isSUV ? 2.38 : 2.30;
+    const tlY = isSUV ? 0.90 : 0.58;
+    const tlZ = isSUV ? -2.42 : -2.30;
     this.beamGroup = new THREE.Group();
     for (const bx of [-0.56, 0.56]) {
       const cone = new THREE.Mesh(volGeo, this.volBeamMat);
-      cone.position.set(bx, 0.42, 2.30);
-      cone.rotation.x = 0.055; // angled gently toward road surface ahead
+      cone.position.set(bx, hlY, hlZ);
+      cone.rotation.x = isSUV ? 0.065 : 0.045;
       this.beamGroup.add(cone);
     }
     this.visual.bodyGroup.add(this.beamGroup);
@@ -178,7 +185,7 @@ export class Car {
     this.headlightFlares = [];
     for (const hx of [-0.56, 0.56]) {
       const sp = new THREE.Sprite(hlGlowMat);
-      sp.position.set(hx, 0.41, 2.32);
+      sp.position.set(hx, hlY, hlZ + 0.02);
       sp.scale.set(0.95, 0.55, 1);
       this.visual.bodyGroup.add(sp);
       this.headlightFlares.push(sp);
@@ -193,7 +200,7 @@ export class Car {
     this.tailGlows = [];
     for (const tx of [-0.56, 0.56]) {
       const sp = new THREE.Sprite(this.tailGlowMat);
-      sp.position.set(tx, 0.58, -2.30);
+      sp.position.set(tx, tlY, tlZ);
       sp.scale.set(1.25, 0.62, 1);
       this.visual.bodyGroup.add(sp);
       this.tailGlows.push(sp);
@@ -212,7 +219,7 @@ export class Car {
     this.nitroFlames = [];
     for (const fx of [-0.43, 0.43]) {
       const f = new THREE.Mesh(flameGeo, this.flameMat);
-      f.position.set(fx, 0.23, -2.32);
+      f.position.set(fx, isSUV ? 0.32 : 0.23, isSUV ? -2.44 : -2.32);
       f.visible = false;
       this.visual.bodyGroup.add(f);
       this.nitroFlames.push(f);

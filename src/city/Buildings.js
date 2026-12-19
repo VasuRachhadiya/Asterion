@@ -262,8 +262,9 @@ export class Buildings {
         buckets[modIdx].push({ x, z, rotY, hScale });
         sidewalkPlacements.push({ x, z, w: def.w + 10, d: def.d + 10 });
 
-        const hw = (rotY % Math.PI === 0 ? def.w : def.d) * 0.5;
-        const hd = (rotY % Math.PI === 0 ? def.d : def.w) * 0.5;
+        const pad = def.matType === 'downtown' ? 1.7 : 0;
+        const hw = (rotY % Math.PI === 0 ? def.w : def.d) * 0.5 + pad;
+        const hd = (rotY % Math.PI === 0 ? def.d : def.w) * 0.5 + pad;
         this.collisionSystem.addStaticBox(x - hw, x + hw, z - hd, z + hd);
 
         if (def.matType === 'downtown' && def.h > 75) {

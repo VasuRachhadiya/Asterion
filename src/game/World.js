@@ -149,7 +149,8 @@ export class World {
   update(dt, time, inputControl) {
     const gripMul = this.weather.getSurfaceGripMultiplier();
     this.playerCar.physics.update(dt, inputControl, getGroundHeight, gripMul);
-    this.collisionSystem.resolve(this.playerCar, this.city.traffic.vehicles);
+    const trainBox = this.city.landmarks?.getTrainBounds?.();
+    this.collisionSystem.resolve(this.playerCar, this.city.traffic.vehicles, trainBox ? [trainBox] : null);
     this.playerCar.physics.checkNearMisses(this.city.traffic.vehicles, time);
     this.playerCar.syncVisuals(dt);
 

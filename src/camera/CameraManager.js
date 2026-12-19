@@ -124,20 +124,22 @@ export class CameraManager {
       targetRoll = this.lookBack ? 0 : -p.yawRate * 0.022 * speedRatio;
       smooth = this.lookBack ? 28 : 10.5;
     } else if (mode === 'hood') {
-      this._tmpPos.set(p.x + sinH * 0.8 + sx * 0.35, p.y + 1.08 + sy * 0.35, p.z + cosH * 0.8);
-      this._tmpLook.set(p.x + sinH * 28 * dirFlip, p.y + 0.88, p.z + cosH * 28 * dirFlip);
+      const isSUV = car.spec.style === 'suv';
+      this._tmpPos.set(p.x + sinH * 0.8 + sx * 0.35, p.y + (isSUV ? 1.44 : 1.08) + sy * 0.35, p.z + cosH * 0.8);
+      this._tmpLook.set(p.x + sinH * 28 * dirFlip, p.y + (isSUV ? 1.24 : 0.88), p.z + cosH * 28 * dirFlip);
       targetFov = 66 + speedRatio * 15 + (p.isBoosting ? 8 : 0);
       targetRoll = -p.yawRate * 0.015 * speedRatio;
       smooth = 26;
     } else if (mode === 'cockpit') {
+      const isSUV = car.spec.style === 'suv';
       this._tmpPos.set(
         p.x + rightX * (-0.34) + sinH * (-0.10) + sx * 0.25,
-        p.y + 0.97 + sy * 0.25,
+        p.y + (isSUV ? 1.32 : 0.97) + sy * 0.25,
         p.z + rightZ * (-0.34) + cosH * (-0.10)
       );
       this._tmpLook.set(
         p.x + rightX * (-0.28) + sinH * 24 * dirFlip,
-        p.y + 0.87,
+        p.y + (isSUV ? 1.20 : 0.87),
         p.z + rightZ * (-0.28) + cosH * 24 * dirFlip
       );
       targetFov = 72 + speedRatio * 10 + (p.isBoosting ? 6 : 0);

@@ -124,6 +124,10 @@ export class Landmarks {
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
     this.group.add(g);
+
+    // Register solid AABB collider for every parked vehicle (bus, fire truck, police, ambulance, cars)
+    const isTurned = Math.abs(Math.sin(rotY)) > 0.7;
+    this._addBoxCollider(x, z, isTurned ? len : w, isTurned ? w : len);
   }
 
   _buildPersonProp(x, z, shirtColor, hasBackpack = false, role = 'civilian', action = null) {
@@ -250,6 +254,7 @@ export class Landmarks {
       );
       stallRoof.position.set(sx, 3.2, cz + 25);
       this.group.add(stallRoof);
+      this._addBoxCollider(sx, cz + 25, 5.5, 3.6);
       this._buildPersonProp(sx, cz + 26.8, stallColors[(i + 1) % 4], false);
     }
 
@@ -279,6 +284,7 @@ export class Landmarks {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.8, 0.65), pillarMat);
       p.position.set(cx + px, 2.9, cz + pz);
       this.group.add(p);
+      this._addBoxCollider(cx + px, cz + pz, 0.9, 0.9);
     }
 
     const pumpMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 });
@@ -286,6 +292,7 @@ export class Landmarks {
       const pump = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.9, 0.8), pumpMat);
       pump.position.set(cx + px, 0.95, cz);
       this.group.add(pump);
+      this._addBoxCollider(cx + px, cz, 1.2, 1.0);
     }
     this._makeSignBox('APEX FUEL 24/7', '#061526', '#00f0ff', 10, 2.4, cx, 7.6, cz + 7.2);
     this._buildVehicleProp(cx, cz + 3.2, Math.PI / 2, 0xd91b24, 0x1e293b, false, 'car');
@@ -534,6 +541,19 @@ export class Landmarks {
     }
     this.trainGroup.position.set(railX, 0.15, this.trainZ);
     this.group.add(this.trainGroup);
+  }
+
+  getTrainBounds() {
+    if (!this.trainGroup) return null;
+    const tx = this.trainGroup.position.x;
+    const tz = this.trainGroup.position.z;
+    // 5 cars * ~17.5m = ~86m total length, 3.2m wide
+    return {
+      minX: tx - 1.7,
+      maxX: tx + 1.7,
+      minZ: tz - 43.0,
+      maxZ: tz + 43.0
+    };
   }
 
   update(dt, time) {

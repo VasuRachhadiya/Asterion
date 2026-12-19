@@ -35,7 +35,7 @@ export class CollisionSystem {
     this.staticBoxes.push({ minX, maxX, minZ, maxZ });
   }
 
-  resolve(car, trafficVehicles) {
+  resolve(car, trafficVehicles, dynamicBoxes = null) {
     const p = car.physics;
     const radius = 1.65;
     let collided = false;
@@ -148,7 +148,71 @@ export class CollisionSystem {
       }
     }
 
-    // 3. Static building AABBs
+    // 3b. Central Park Stone Lake Rim & Waterfall Rock (prevents driving straight through fountain/rock)
+    const parkCx = 400;
+    const parkCz = 100;
+    const ldx = p.x - parkCx;
+    const ldz = p.z - parkCz;
+    const lDist = Math.hypot(ldx, ldz);
+    const lakeSolidR = 41.2 + radius;
+    if (lDist < lakeSolidR && p.y < 3.5) {
+      const inv = 1 / (lDist || 0.001);
+      const nx = ldx * inv;
+      const nz = ldz * inv;
+      p.x = parkCx + nx * lakeSolidR;
+      p.z = parkCz + nz * lakeSolidR;
+      const vn = p.vx * nx + p.vz * nz;
+      if (vn < 0) {
+        p.notifyCollision?.(Math.abs(vn));
+        p.vx -= 1.35 * vn * nx;
+        p.vz -= 1.35 * vn * nz;
+      }
+      collided = true;
+    }
+
+    // 3c. Moving Dynamic Obstacle Boxes (e.g. 5-car Commuter Train)
+    if (dynamicBoxes) {
+      for (let i = 0; i < dynamicBoxes.length; i++) {
+        const b = dynamicBoxes[i];
+        if (!b) continue;
+        const closestX = Math.max(b.minX, Math.min(p.x, b.maxX));
+        const closestZ = Math.max(b.minZ, Math.min(p.z, b.maxZ));
+        const dx = p.x - closestX;
+        const dz = p.z - closestZ;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < radius * radius) {
+          let nx, nz, overlap;
+          if (distSq < 0.0001) {
+            // Car center penetrated inside box: push out along nearest face
+            const dl = Math.abs(p.x - b.minX);
+            const dr = Math.abs(b.maxX - p.x);
+            const dt = Math.abs(p.z - b.minZ);
+            const db = Math.abs(b.maxZ - p.z);
+            const m = Math.min(dl, dr, dt, db);
+            if (m === dl) { nx = -1; nz = 0; overlap = dl + radius; }
+            else if (m === dr) { nx = 1; nz = 0; overlap = dr + radius; }
+            else if (m === dt) { nx = 0; nz = -1; overlap = dt + radius; }
+            else { nx = 0; nz = 1; overlap = db + radius; }
+          } else {
+            const dist = Math.sqrt(distSq);
+            nx = dx / dist;
+            nz = dz / dist;
+            overlap = radius - dist;
+          }
+          p.x += nx * overlap;
+          p.z += nz * overlap;
+          const vn = p.vx * nx + p.vz * nz;
+          if (vn < 0) {
+            p.notifyCollision?.(Math.abs(vn) + 8);
+            p.vx -= 1.45 * vn * nx;
+            p.vz -= 1.45 * vn * nz;
+          }
+          collided = true;
+        }
+      }
+    }
+
+    // 4. Static building AABBs
     for (let i = 0; i < this.staticBoxes.length; i++) {
       const b = this.staticBoxes[i];
       const closestX = Math.max(b.minX, Math.min(p.x, b.maxX));

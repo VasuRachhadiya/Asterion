@@ -1,21 +1,22 @@
 export const PAINT_COLORS = [
   { name: 'Cyber Cyan', hex: 0x00b8ff },
-  { name: 'Neon Magenta', hex: 0xff1e7a },
+  { name: 'Corsa Crimson', hex: 0xd91b24 },
   { name: 'Midnight Obsidian', hex: 0x161a22 },
   { name: 'Solar Amber', hex: 0xff8c00 },
-  { name: 'Emerald Pulse', hex: 0x00d48a },
-  { name: 'Crimson Velocity', hex: 0xd91b24 },
-  { name: 'Glacier Silver', hex: 0xc9d2dc }
+  { name: 'Emerald Pulse', hex: 0x00b874 },
+  { name: 'Neon Magenta', hex: 0xff1e7a },
+  { name: 'GT Silver', hex: 0xc9d2dc },
+  { name: 'Racing Yellow', hex: 0xfacc15 }
 ];
 
 export const CAR_SPECS = [
   {
     id: 'asterion-apex',
     name: 'Asterion Apex',
-    tagline: 'Mid-Engine Aero Wedge',
+    tagline: 'Mid-Engine Wedge Supercar',
     style: 'apex',
     topSpeedKmh: 245,
-    maxSpeed: 68, // m/s (~245 km/h)
+    maxSpeed: 68,
     acceleration: 28,
     brakeForce: 48,
     reverseSpeed: 20,
@@ -25,46 +26,46 @@ export const CAR_SPECS = [
     driftBoost: 1.08,
     mass: 1280,
     defaultColor: 0x00b8ff,
-    dimensions: { width: 2.02, height: 1.12, length: 4.56 },
+    dimensions: { width: 2.04, height: 1.12, length: 4.56 },
     stats: { speed: 90, accel: 92, handling: 88, drift: 82 }
   },
   {
     id: 'valkyrie-gt',
-    name: 'Valkyrie GT',
-    tagline: 'Long-Hood Grand Tourer',
+    name: 'Valkyrie 9X',
+    tagline: 'Fastback Rear-Engine Coupe',
     style: 'gt',
     topSpeedKmh: 260,
-    maxSpeed: 72, // m/s (~260 km/h)
-    acceleration: 24,
-    brakeForce: 44,
+    maxSpeed: 72,
+    acceleration: 25,
+    brakeForce: 46,
     reverseSpeed: 18,
-    handling: 2.75,
-    grip: 7.4,
+    handling: 2.95,
+    grip: 7.9,
     driftGrip: 2.1,
-    driftBoost: 1.06,
-    mass: 1460,
-    defaultColor: 0xd91b24,
-    dimensions: { width: 2.08, height: 1.18, length: 4.74 },
-    stats: { speed: 96, accel: 84, handling: 80, drift: 78 }
+    driftBoost: 1.07,
+    mass: 1410,
+    defaultColor: 0xc9d2dc,
+    dimensions: { width: 2.06, height: 1.24, length: 4.62 },
+    stats: { speed: 96, accel: 86, handling: 89, drift: 80 }
   },
   {
     id: 'spectre-ev',
-    name: 'Spectre EV',
-    tagline: 'Dual-Motor Hyper-Coupe',
+    name: 'Spectre GT-R',
+    tagline: 'Long-Hood V12 Grand Tourer',
     style: 'spectre',
     topSpeedKmh: 250,
-    maxSpeed: 69.5, // m/s (~250 km/h)
+    maxSpeed: 69.5,
     acceleration: 33,
     brakeForce: 52,
     reverseSpeed: 22,
     handling: 3.25,
-    grip: 8.6,
-    driftGrip: 2.6,
-    driftBoost: 1.05,
+    grip: 8.4,
+    driftGrip: 2.4,
+    driftBoost: 1.06,
     mass: 1390,
-    defaultColor: 0xc9d2dc,
-    dimensions: { width: 2.04, height: 1.14, length: 4.62 },
-    stats: { speed: 92, accel: 98, handling: 90, drift: 75 }
+    defaultColor: 0xd91b24,
+    dimensions: { width: 2.04, height: 1.15, length: 4.68 },
+    stats: { speed: 93, accel: 98, handling: 90, drift: 78 }
   },
   {
     id: 'driftwing-rs',
@@ -72,7 +73,7 @@ export const CAR_SPECS = [
     tagline: 'Widebody Street Tuner',
     style: 'drift',
     topSpeedKmh: 225,
-    maxSpeed: 62.5, // m/s (~225 km/h)
+    maxSpeed: 62.5,
     acceleration: 27,
     brakeForce: 46,
     reverseSpeed: 20,
@@ -82,8 +83,27 @@ export const CAR_SPECS = [
     driftBoost: 1.14,
     mass: 1190,
     defaultColor: 0xff8c00,
-    dimensions: { width: 2.10, height: 1.20, length: 4.44 },
+    dimensions: { width: 2.12, height: 1.20, length: 4.46 },
     stats: { speed: 82, accel: 86, handling: 92, drift: 98 }
+  },
+  {
+    id: 'vortex-suv',
+    name: 'Vortex X-GT',
+    tagline: 'Twin-Turbo Super-SUV',
+    style: 'suv',
+    topSpeedKmh: 240,
+    maxSpeed: 66.7,
+    acceleration: 29,
+    brakeForce: 50,
+    reverseSpeed: 20,
+    handling: 2.85,
+    grip: 8.2,
+    driftGrip: 2.5,
+    driftBoost: 1.05,
+    mass: 1850,
+    defaultColor: 0xfacc15,
+    dimensions: { width: 2.14, height: 1.62, length: 4.86 },
+    stats: { speed: 88, accel: 90, handling: 82, drift: 74 }
   }
 ];
 
