@@ -241,7 +241,7 @@ export class Buildings {
         if (Math.hypot(x - 300, z + 200) < 52) continue; // Shopping Mall & Market
         if (Math.hypot(x + 20, z + 240) < 36) continue;  // Apex Fuel Station
         if (Math.hypot(x - 300, z - 400) < 42) continue; // Fire Station
-        if (Math.hypot(x + 80, z - 100) < 42) continue;  // Riverfront Ferris Wheel
+        if (Math.hypot(x - 100, z - 200) < 64) continue; // Asterion Amusement Park
 
         const district = getDistrictAt(x, z);
         if (district === 'West Harbor & Industrial' && rand() > 0.72) {

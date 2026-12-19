@@ -22,17 +22,32 @@ function createHeadlightBeamTexture() {
   c.height = 256;
   const ctx = c.getContext('2d');
   const g = ctx.createLinearGradient(0, 256, 0, 0);
-  g.addColorStop(0, 'rgba(225, 245, 255, 0.48)');
-  g.addColorStop(0.45, 'rgba(170, 220, 255, 0.16)');
+  g.addColorStop(0, 'rgba(255, 248, 228, 0.56)');
+  g.addColorStop(0.32, 'rgba(220, 240, 255, 0.24)');
+  g.addColorStop(0.75, 'rgba(170, 215, 255, 0.06)');
   g.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.moveTo(28, 256);
-  ctx.lineTo(100, 256);
+  ctx.moveTo(46, 256);
+  ctx.lineTo(82, 256);
   ctx.lineTo(126, 0);
   ctx.lineTo(2, 0);
   ctx.closePath();
   ctx.fill();
+  return new THREE.CanvasTexture(c);
+}
+
+function createGlowSpriteTexture(innerRgba, outerRgba) {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, innerRgba);
+  g.addColorStop(0.38, outerRgba);
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 }
 
@@ -72,33 +87,67 @@ export class Car {
     this.underglow.position.set(0, 0.06, 0);
     this.mesh.add(this.underglow);
 
-    // Lightweight Additive Headlight Projection Beam on Wet Asphalt
-    const beamGeo = new THREE.PlaneGeometry(7.2, 22);
+    // Dual Tapered Headlight Ground Beams (left + right warm-white LED cones)
+    const beamTex = createHeadlightBeamTexture();
+    const beamGeo = new THREE.PlaneGeometry(4.4, 24);
     beamGeo.rotateX(-Math.PI / 2);
     this.beamMat = new THREE.MeshBasicMaterial({
-      map: createHeadlightBeamTexture(),
+      map: beamTex,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
-    this.beamMesh = new THREE.Mesh(beamGeo, this.beamMat);
-    this.beamMesh.position.set(0, 0.075, 13.0);
-    this.mesh.add(this.beamMesh);
+    this.beamGroup = new THREE.Group();
+    for (const bx of [-0.62, 0.62]) {
+      const bm = new THREE.Mesh(beamGeo, this.beamMat);
+      bm.position.set(bx, 0.085, 14.0);
+      this.beamGroup.add(bm);
+    }
+    this.mesh.add(this.beamGroup);
 
-    // Headlight SpotLight pair (optional extra real-time specular on Medium/High)
+    // Real Headlight SpotLight pair (physically-calibrated high candela for wet asphalt & buildings!)
     this.headlightGroup = new THREE.Group();
-    this.headlightLeft = new THREE.SpotLight(0xe4f5ff, 0, 62, Math.PI / 5, 0.5, 1.35);
-    this.headlightLeft.position.set(-0.65, 0.52, 2.25);
-    this.headlightLeft.target.position.set(-0.65, 0.0, 24);
+    this.headlightLeft = new THREE.SpotLight(0xfff4dc, 165, 88, Math.PI / 5.2, 0.68, 1.25);
+    this.headlightLeft.position.set(-0.60, 0.56, 2.28);
+    this.headlightLeft.target.position.set(-0.60, -0.3, 28);
     this.headlightGroup.add(this.headlightLeft);
     this.headlightGroup.add(this.headlightLeft.target);
 
-    this.headlightRight = new THREE.SpotLight(0xe4f5ff, 0, 62, Math.PI / 5, 0.5, 1.35);
-    this.headlightRight.position.set(0.65, 0.52, 2.25);
-    this.headlightRight.target.position.set(0.65, 0.0, 24);
+    this.headlightRight = new THREE.SpotLight(0xfff4dc, 165, 88, Math.PI / 5.2, 0.68, 1.25);
+    this.headlightRight.position.set(0.60, 0.56, 2.28);
+    this.headlightRight.target.position.set(0.60, -0.3, 28);
     this.headlightGroup.add(this.headlightRight);
     this.headlightGroup.add(this.headlightRight.target);
     this.mesh.add(this.headlightGroup);
+
+    // Crisp Headlight Lens Flares & Tail-Light Glow Halos (additive sprites)
+    const hlGlowMat = new THREE.SpriteMaterial({
+      map: createGlowSpriteTexture('rgba(255,252,240,0.95)', 'rgba(180,225,255,0.35)'),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    for (const hx of [-0.56, 0.56]) {
+      const sp = new THREE.Sprite(hlGlowMat);
+      sp.position.set(hx, 0.40, 2.28);
+      sp.scale.set(0.85, 0.55, 1);
+      this.visual.bodyGroup.add(sp);
+    }
+
+    this.tailGlowMat = new THREE.SpriteMaterial({
+      map: createGlowSpriteTexture('rgba(255,40,70,0.95)', 'rgba(255,0,40,0.32)'),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.tailGlows = [];
+    for (const tx of [-0.56, 0.56]) {
+      const sp = new THREE.Sprite(this.tailGlowMat);
+      sp.position.set(tx, 0.58, -2.30);
+      sp.scale.set(1.25, 0.62, 1);
+      this.visual.bodyGroup.add(sp);
+      this.tailGlows.push(sp);
+    }
 
     // Twin Nitro / Shift-Backfire Exhaust Flames
     const flameGeo = new THREE.ConeGeometry(0.12, 0.92, 8);
@@ -137,11 +186,11 @@ export class Car {
     this.visual.paintMat.color.setHex(hex);
   }
 
-  setHeadlightsEnabled(enabled, intensity = 22) {
+  setHeadlightsEnabled(enabled, intensity = 165) {
     const val = enabled ? intensity : 0;
     this.headlightLeft.intensity = val;
     this.headlightRight.intensity = val;
-    this.beamMesh.visible = true;
+    this.beamGroup.visible = true;
   }
 
   syncVisuals(dt = 0.016) {
@@ -165,7 +214,11 @@ export class Car {
     this.visual.wheelNodes.rlSpin.rotation.x = p.wheelSpin;
     this.visual.wheelNodes.rrSpin.rotation.x = p.wheelSpin;
 
-    this.visual.taillightMat.emissiveIntensity = p.isBraking ? 7.5 : 2.6;
+    this.visual.taillightMat.emissiveIntensity = p.isBraking ? 8.5 : 3.2;
+    const tgScale = p.isBraking ? 1.85 : 1.15;
+    for (const sp of this.tailGlows) {
+      sp.scale.set(tgScale, tgScale * 0.48, 1);
+    }
 
     for (const rl of this.revLights) rl.visible = p.isReversing;
 

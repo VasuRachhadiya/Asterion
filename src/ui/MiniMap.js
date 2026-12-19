@@ -16,7 +16,7 @@ const LANDMARK_ICONS = [
   { x: -20, z: -240, label: 'F', color: '#00f0ff' }, // Fuel
   { x: 300, z: 400,  label: '!', color: '#ef4444' }, // Fire Dept
   { x: 645, z: -100, label: 'R', color: '#22d3ee' }, // Railway
-  { x: -80, z: 100,  label: 'W', color: '#d946ef' }  // Ferris Wheel
+  { x: 100, z: 200,  label: 'A', color: '#d946ef' }  // Amusement Park
 ];
 
 export class MiniMap {

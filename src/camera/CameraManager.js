@@ -11,7 +11,7 @@ export const CAMERA_MODES = [
 const TOUR_WAYPOINTS = [
   new THREE.Vector3(0, 18, -320),     // Midtown Skyscrapers
   new THREE.Vector3(-40, 20, -100),   // Midtown Suspension Bridge
-  new THREE.Vector3(-80, 26, 20),     // Riverfront Ferris Wheel
+  new THREE.Vector3(100, 26, 130),    // Asterion Amusement Park (Ferris Wheel + Carousel)
   new THREE.Vector3(-340, 18, -100),  // West Harbor & Industrial
   new THREE.Vector3(-120, 18, 300),   // South Bridge
   new THREE.Vector3(240, 18, 300),    // Brooklyn Heights

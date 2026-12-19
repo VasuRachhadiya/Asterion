@@ -32,6 +32,8 @@ export class Landmarks {
     this.trainZ = -320;
     this.trainDir = 1;
     this.ferrisWheel = null;
+    this.carousel = null;
+    this.carouselPods = [];
 
     this._buildHospital(100, -200);
     this._buildPoliceStation(100, 0);
@@ -39,7 +41,7 @@ export class Landmarks {
     this._buildShoppingMall(300, -200);
     this._buildGasStation(-20, -240);
     this._buildFireStation(300, 400);
-    this._buildFerrisWheel(-80, 100);
+    this._buildAmusementPark(100, 200);
     this._buildRailwayAndTrain(645);
 
     this.scene.add(this.group);
@@ -316,52 +318,177 @@ export class Landmarks {
     this._buildVehicleProp(cx, cz + 19, Math.PI / 2, 0xdc2626, 0xf8fafc, true, 'fire');
   }
 
-  _buildFerrisWheel(cx, cz) {
-    // Rotating Giant Illuminated Riverfront Ferris Wheel
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(10, 2, 16),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+  _buildAmusementPark(cx, cz) {
+    // Dedicated 94m x 94m paved plaza completely clear of all roads (x=0..200, z=100..300)
+    const plaza = new THREE.Mesh(
+      new THREE.BoxGeometry(94, 0.3, 94),
+      new THREE.MeshStandardMaterial({ color: 0x1c2433, roughness: 0.78 })
     );
-    base.position.set(cx, 1, cz);
-    this.group.add(base);
-    this._addBoxCollider(cx, cz, 10, 16);
+    plaza.position.set(cx, 0.05, cz);
+    this.group.add(plaza);
 
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8 });
+    // Decorative neon entrance arch facing North Avenue (z = 100)
+    const archMat = new THREE.MeshStandardMaterial({ color: 0x263248, metalness: 0.7 });
+    for (const sx of [-10, 10]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(1.4, 9.5, 1.4), archMat);
+      col.position.set(cx + sx, 4.75, cz - 42);
+      this.group.add(col);
+      this._addBoxCollider(cx + sx, cz - 42, 1.6, 1.6);
+    }
+    this._makeSignBox('ASTERION AMUSEMENT PARK', '#1a092e', '#ff2a85', 22, 3.6, cx, 10.5, cz - 42);
+
+    // Solid low perimeter fence on West, East & South sides (prevents accidental drive-throughs)
+    const fenceMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6 });
+    const fW = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 92), fenceMat);
+    fW.position.set(cx - 46.5, 1.1, cz);
+    this.group.add(fW);
+    this._addBoxCollider(cx - 46.5, cz, 1.6, 92);
+
+    const fE = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 92), fenceMat);
+    fE.position.set(cx + 46.5, 1.1, cz);
+    this.group.add(fE);
+    this._addBoxCollider(cx + 46.5, cz, 1.6, 92);
+
+    const fS = new THREE.Mesh(new THREE.BoxGeometry(92, 2.2, 1.2), fenceMat);
+    fS.position.set(cx, 1.1, cz + 46.5);
+    this.group.add(fS);
+    this._addBoxCollider(cx, cz + 46.5, 92, 1.6);
+
+    // 1. GRAND FERRIS WHEEL on proper A-frame steel base & solid concrete plinth
+    const fx = cx - 22;
+    const fz = cz + 12;
+    const fBase = new THREE.Mesh(
+      new THREE.BoxGeometry(16, 1.8, 18),
+      new THREE.MeshStandardMaterial({ color: 0x263042, roughness: 0.65 })
+    );
+    fBase.position.set(fx, 0.9, fz);
+    this.group.add(fBase);
+    this._addBoxCollider(fx, fz, 17, 19);
+
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.25 });
     for (const side of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(1.1, 28, 1.1), legMat);
-      leg.position.set(cx, 14, cz + side * 4.5);
-      this.group.add(leg);
+      for (const splay of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(1.0, 29, 1.0), legMat);
+        leg.position.set(fx + splay * 3.8, 14.5, fz + side * 4.8);
+        leg.rotation.z = splay * 0.25;
+        this.group.add(leg);
+      }
     }
 
     this.ferrisWheel = new THREE.Group();
-    this.ferrisWheel.position.set(cx, 27, cz);
-    const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(21, 0.55, 8, 28),
+    this.ferrisWheel.position.set(fx, 27.5, fz);
+    this.ferrisWheel.add(new THREE.Mesh(
+      new THREE.TorusGeometry(20, 0.55, 8, 28),
       new THREE.MeshBasicMaterial({ color: 0xff2a85 })
-    );
-    this.ferrisWheel.add(rim);
-
-    const innerRim = new THREE.Mesh(
-      new THREE.TorusGeometry(14, 0.32, 6, 24),
+    ));
+    this.ferrisWheel.add(new THREE.Mesh(
+      new THREE.TorusGeometry(13.5, 0.34, 6, 24),
       new THREE.MeshBasicMaterial({ color: 0x00e5ff })
-    );
-    this.ferrisWheel.add(innerRim);
-
+    ));
+    const spokeGeo = new THREE.BoxGeometry(40, 0.25, 0.25);
+    for (let i = 0; i < 6; i++) {
+      const sp = new THREE.Mesh(spokeGeo, legMat);
+      sp.rotation.z = (i * Math.PI) / 6;
+      this.ferrisWheel.add(sp);
+    }
     const podGeo = new THREE.BoxGeometry(2.2, 1.8, 2.2);
     const podMat = new THREE.MeshBasicMaterial({ color: 0xfff0c2 });
-    const spokeGeo = new THREE.BoxGeometry(42, 0.25, 0.25);
-    for (let i = 0; i < 6; i++) {
-      const spoke = new THREE.Mesh(spokeGeo, legMat);
-      spoke.rotation.z = (i * Math.PI) / 6;
-      this.ferrisWheel.add(spoke);
-    }
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       const pod = new THREE.Mesh(podGeo, podMat);
-      pod.position.set(Math.cos(a) * 21, Math.sin(a) * 21, 0);
+      pod.position.set(Math.cos(a) * 20, Math.sin(a) * 20, 0);
       this.ferrisWheel.add(pod);
     }
     this.group.add(this.ferrisWheel);
+
+    // 2. ROTATING MERRY-GO-ROUND (CAROUSEL) on solid circular base & collider!
+    const mx = cx + 22;
+    const mz = cz + 10;
+    const cPlinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(11.5, 12.2, 1.4, 24),
+      new THREE.MeshStandardMaterial({ color: 0x2d3748, roughness: 0.65 })
+    );
+    cPlinth.position.set(mx, 0.7, mz);
+    this.group.add(cPlinth);
+    this._addBoxCollider(mx, mz, 22, 22);
+
+    this.carousel = new THREE.Group();
+    this.carousel.position.set(mx, 1.4, mz);
+
+    const floorDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(10.8, 10.8, 0.35, 24),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 })
+    );
+    floorDisc.position.y = 0.18;
+    this.carousel.add(floorDisc);
+
+    const centerPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 1.4, 7.2, 14),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.22 })
+    );
+    centerPole.position.y = 3.6;
+    this.carousel.add(centerPole);
+
+    // Illuminated circus dome canopy
+    const canopy = new THREE.Mesh(
+      new THREE.ConeGeometry(11.8, 4.4, 16),
+      new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.4 })
+    );
+    canopy.position.y = 9.2;
+    this.carousel.add(canopy);
+
+    const canopyRing = new THREE.Mesh(
+      new THREE.TorusGeometry(11.4, 0.28, 6, 24),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+    );
+    canopyRing.rotation.x = Math.PI / 2;
+    canopyRing.position.y = 7.1;
+    this.carousel.add(canopyRing);
+
+    // 8 Bobbing Carousel Horses/Seats on vertical brass poles
+    const podColors = [0xff2a85, 0x00e5ff, 0xfacc15, 0xa855f7, 0x22c55e, 0xf97316, 0x38bdf8, 0xf43f5e];
+    const poleGeo = new THREE.CylinderGeometry(0.08, 0.08, 6.8, 6);
+    const horseGeo = new THREE.BoxGeometry(0.85, 0.85, 1.65);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const px = Math.cos(a) * 7.8;
+      const pz = Math.sin(a) * 7.8;
+      const pole = new THREE.Mesh(poleGeo, centerPole.material);
+      pole.position.set(px, 3.6, pz);
+      this.carousel.add(pole);
+
+      const pod = new THREE.Mesh(
+        horseGeo,
+        new THREE.MeshStandardMaterial({ color: podColors[i], roughness: 0.35, metalness: 0.2 })
+      );
+      pod.position.set(px, 2.2, pz);
+      pod.rotation.y = -a;
+      this.carousel.add(pod);
+      this.carouselPods.push({ mesh: pod, phase: i * 0.9 });
+    }
+    this.group.add(this.carousel);
+
+    // 3. Carnival Ticket Booth, Game Stalls & Visitors
+    const stallColors = [0xff2a85, 0x00d8ff, 0xfbbf24, 0x22c55e];
+    for (let i = 0; i < 4; i++) {
+      const sx = cx - 22 + i * 14.5;
+      const booth = new THREE.Mesh(
+        new THREE.BoxGeometry(5.8, 3.4, 4.2),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 })
+      );
+      booth.position.set(sx, 1.7, cz - 24);
+      this.group.add(booth);
+      this._addBoxCollider(sx, cz - 24, 6.0, 4.4);
+
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(6.4, 0.4, 4.8),
+        new THREE.MeshBasicMaterial({ color: stallColors[i] })
+      );
+      roof.position.set(sx, 3.6, cz - 24);
+      this.group.add(roof);
+
+      this._buildPersonProp(sx, cz - 19.5, stallColors[(i + 1) % 4], false);
+    }
   }
 
   _buildRailwayAndTrain(railX) {
@@ -426,6 +553,13 @@ export class Landmarks {
 
     if (this.ferrisWheel) {
       this.ferrisWheel.rotation.z = time * 0.18;
+    }
+
+    if (this.carousel) {
+      this.carousel.rotation.y = time * 0.65;
+      for (const cp of this.carouselPods) {
+        cp.mesh.position.y = 2.4 + Math.sin(time * 2.8 + cp.phase) * 0.55;
+      }
     }
 
     if (this.trainGroup) {

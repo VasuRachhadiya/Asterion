@@ -390,20 +390,20 @@ export class CarFactory {
       bodyGroup.add(back);
     }
 
-    // Flush Slanted LED Headlights + DRL + Rear Lightbar
-    const hlGeo = getSharedGeo('hl_housing', () => new THREE.BoxGeometry(0.32, 0.045, 0.08));
-    const drlGeo = getSharedGeo('drl_geo', () => new THREE.BoxGeometry(0.34, 0.018, 0.09));
+    // Proud Flush Slanted LED Headlights + DRL + Rear Lightbar
+    const hlGeo = getSharedGeo('hl_housing', () => new THREE.BoxGeometry(0.36, 0.055, 0.09));
+    const drlGeo = getSharedGeo('drl_geo', () => new THREE.BoxGeometry(0.38, 0.022, 0.10));
     for (const side of [-1, 1]) {
       const hl = new THREE.Mesh(hlGeo, headlightMat);
-      hl.position.set(side * 0.56, 0.38, 2.18);
-      hl.rotation.y = side * -0.28;
-      hl.rotation.x = 0.22;
+      hl.position.set(side * 0.56, 0.40, 2.24);
+      hl.rotation.y = side * -0.26;
+      hl.rotation.x = 0.20;
       bodyGroup.add(hl);
 
       const drl = new THREE.Mesh(drlGeo, drlMat);
-      drl.position.set(side * 0.56, 0.35, 2.19);
-      drl.rotation.y = side * -0.28;
-      drl.rotation.x = 0.22;
+      drl.position.set(side * 0.56, 0.36, 2.25);
+      drl.rotation.y = side * -0.26;
+      drl.rotation.x = 0.20;
       bodyGroup.add(drl);
     }
 
