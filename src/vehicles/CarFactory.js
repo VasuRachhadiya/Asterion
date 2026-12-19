@@ -176,8 +176,9 @@ export class CarFactory {
 
     const paintMat = new THREE.MeshStandardMaterial({
       color: paintHex,
-      metalness: 0.78,
-      roughness: 0.16
+      metalness: 0.86,
+      roughness: 0.14,
+      envMapIntensity: 1.45
     });
 
     const carbonMat = getSharedMat('carbon', () => new THREE.MeshStandardMaterial({
@@ -187,11 +188,12 @@ export class CarFactory {
     }));
 
     const glassMat = getSharedMat('car_glass', () => new THREE.MeshStandardMaterial({
-      color: 0x060e18,
-      metalness: 0.25,
-      roughness: 0.06,
+      color: 0x07101c,
+      metalness: 0.55,
+      roughness: 0.05,
       transparent: true,
-      opacity: 0.62
+      opacity: 0.66,
+      envMapIntensity: 1.5
     }));
 
     const interiorMat = getSharedMat('interior', () => new THREE.MeshStandardMaterial({
@@ -264,6 +266,20 @@ export class CarFactory {
       const well = new THREE.Mesh(wellGeo, carbonMat);
       well.position.set(0, 0.34, wz);
       bodyGroup.add(well);
+    }
+
+    // Subtle hood aero ridge & side blades for sharper automotive highlights
+    const hoodGeo = getSharedGeo('hood_ridge', () => new THREE.BoxGeometry(0.68, 0.035, 1.15));
+    const hood = new THREE.Mesh(hoodGeo, spec.style === 'apex' || spec.style === 'drift' ? carbonMat : paintMat);
+    hood.position.set(0, 0.56, 1.48);
+    hood.rotation.x = 0.14;
+    bodyGroup.add(hood);
+
+    const sideBladeGeo = getSharedGeo('side_blade', () => new THREE.BoxGeometry(0.06, 0.18, 0.92));
+    for (const side of [-1, 1]) {
+      const blade = new THREE.Mesh(sideBladeGeo, carbonMat);
+      blade.position.set(side * 0.96, 0.42, -0.35);
+      bodyGroup.add(blade);
     }
 
     // Carbon Side Skirts, Front Splitter & Rear Diffuser + Quad Exhausts

@@ -14,11 +14,12 @@ export class Game {
   constructor(canvas, uiRoot) {
     this.settings = new Settings();
     this.sceneManager = new SceneManager(canvas);
-    this.world = new World(this.sceneManager.scene);
+    this.world = new World(this.sceneManager.scene, this.sceneManager.renderer);
     this.cameraManager = new CameraManager(this.sceneManager.camera);
     this.input = new InputManager();
     this.controller = new VehicleController(this.input);
     this.audio = new AudioManager();
+    this.world.weather.lighting.onThunder = () => this.audio.generator.triggerThunder();
     this.perf = new PerformanceMonitor(this.sceneManager.renderer);
 
     this.state = 'menu'; // 'menu' | 'playing'
@@ -89,7 +90,7 @@ export class Game {
   }
 
   restartSession() {
-    this.world.resetPlayerCar();
+    this.world.resetPlayerCar(true);
     this.modeTimer = 0;
     this.checkpointsCleared = 0;
     this.driftChallengeTime = 90;
@@ -132,6 +133,7 @@ export class Game {
       if (this.input.consumePress('KeyT')) {
         this.cameraManager.toggleTour();
       }
+      this.cameraManager.lookBack = this.input.isDown('KeyB');
 
       const control = this.cameraManager.tourActive
         ? { throttle: false, brake: false, left: false, right: false, handbrake: false }
@@ -186,8 +188,10 @@ export class Game {
         p.z + Math.cos(angle) * 6.5
       );
       this.sceneManager.camera.lookAt(p.x, p.y + 0.85, p.z);
-      this.world.weather.update(dt, time, p.x, p.z);
+      this.world.weather.update(dt, time, p.x, p.z, 0, 0);
       this.world.city.roads.update(time);
+      this.world.city.buildings.update(time);
+      this.world.city.landmarks.update(dt, time);
     }
 
     this.sceneManager.render();

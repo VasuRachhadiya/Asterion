@@ -27,7 +27,12 @@ export class AudioManager {
     if (!this.generator.initialized) return;
 
     const p = car.physics;
-    // Check nearby passing traffic for whoosh
+    if (p.justShifted) this.generator.triggerShiftPop(car.spec.style === 'drift');
+    if (p.justNearMissed) this.generator.triggerNearMissChime();
+    if (p.justLanded > 0.25) this.generator.triggerLanding(p.justLanded);
+    if (p.justSplashed) this.generator.triggerSplash();
+    if (p.justCollided > 0.35) this.generator.triggerCollision(p.justCollided);
+
     if (Math.abs(p.speed) > 14 && trafficVehicles) {
       for (let i = 0; i < trafficVehicles.length; i++) {
         const t = trafficVehicles[i];
@@ -47,6 +52,8 @@ export class AudioManager {
       speed: p.speed,
       slipRatio: p.slipRatio,
       isDrifting: p.isDrifting,
+      isBoosting: p.isBoosting,
+      carStyle: car.spec.style,
       rainIntensity,
       masterVolume: this.masterVolume,
       muted: this.muted

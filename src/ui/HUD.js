@@ -1,6 +1,8 @@
 import { MiniMap } from './MiniMap.js';
 import { getDistrictAt } from '../city/CityLayout.js';
 
+const ARC_LEN = 220; // SVG arc circumference span
+
 export class HUD {
   constructor(root, callbacks) {
     this.callbacks = callbacks;
@@ -10,11 +12,18 @@ export class HUD {
 
     this.el.innerHTML = `
       <div class="speed-vignette" id="speed-vignette"></div>
+      <div class="speed-lines" id="speed-lines"></div>
+
+      <div class="callout-banner" id="callout-banner" style="opacity:0;">
+        <div class="callout-text" id="callout-text">NEAR MISS +250</div>
+        <div class="combo-pill" id="combo-pill">×1</div>
+      </div>
+
       <div class="hud-top-left">
         <div class="hud-pill"><span class="hud-lbl">VEHICLE</span><span id="hud-car">Asterion Apex</span></div>
-        <div class="hud-pill"><span class="hud-lbl">DISTRICT</span><span id="hud-district">Downtown</span></div>
-        <div class="hud-pill"><span class="hud-lbl">WEATHER [V]</span><span id="hud-weather">Moderate Rain</span></div>
-        <div class="hud-pill"><span class="hud-lbl">CAMERA [C]</span><span id="hud-camera">Third-Person</span></div>
+        <div class="hud-pill"><span class="hud-lbl">DISTRICT</span><span id="hud-district">Midtown & Downtown</span></div>
+        <div class="hud-pill"><span class="hud-lbl">WEATHER [V]</span><span id="hud-weather">Neon Rain</span></div>
+        <div class="hud-pill"><span class="hud-lbl">CAMERA [C]</span><span id="hud-camera">Chase</span></div>
         <div class="hud-pill"><span class="hud-lbl">MODE</span><span id="hud-mode">Free Roam</span></div>
         <div class="hud-pill mode-extra" id="hud-mode-extra" style="display:none;"></div>
       </div>
@@ -43,18 +52,22 @@ export class HUD {
 
       <div class="hud-bottom-right">
         <div class="drift-box" id="drift-box">
-          <div class="drift-total">DRIFT SCORE: <span id="hud-drift-total">0</span></div>
+          <div class="drift-total">SKILL / DRIFT: <span id="hud-drift-total">0</span></div>
           <div class="drift-active" id="hud-drift-active" style="opacity:0;">+0</div>
         </div>
-        <div class="speedo-box">
-          <div class="gear-badge" id="hud-gear">N</div>
-          <div class="speed-readout">
-            <span class="speed-num" id="hud-speed">0</span>
-            <span class="speed-unit">KM/H</span>
+        <div class="forza-gauge">
+          <svg viewBox="0 0 180 120" class="tacho-svg">
+            <path d="M 22 104 A 72 72 0 1 1 158 104" class="tacho-track" />
+            <path d="M 22 104 A 72 72 0 1 1 158 104" class="tacho-fill" id="tacho-arc"
+              stroke-dasharray="${ARC_LEN}" stroke-dashoffset="${ARC_LEN}" />
+          </svg>
+          <div class="gauge-center">
+            <div class="gear-badge" id="hud-gear">N</div>
+            <div class="speed-num" id="hud-speed">0</div>
+            <div class="speed-unit">KM/H</div>
           </div>
-          <div class="rpm-bar-bg"><div class="rpm-bar-fill" id="hud-rpm-fill"></div></div>
           <div class="nitro-row">
-            <span class="nitro-lbl">NITRO [SHIFT]</span>
+            <span class="nitro-lbl" id="nitro-lbl">NITRO [SHIFT]</span>
             <div class="nitro-bar-bg"><div class="nitro-bar-fill" id="hud-nitro-fill"></div></div>
           </div>
         </div>
@@ -75,7 +88,6 @@ export class HUD {
     `;
 
     root.appendChild(this.el);
-
     this.miniMap = new MiniMap(this.el);
 
     this.$car = this.el.querySelector('#hud-car');
@@ -85,11 +97,17 @@ export class HUD {
     this.$mode = this.el.querySelector('#hud-mode');
     this.$modeExtra = this.el.querySelector('#hud-mode-extra');
     this.$vignette = this.el.querySelector('#speed-vignette');
+    this.$speedLines = this.el.querySelector('#speed-lines');
+
+    this.$callout = this.el.querySelector('#callout-banner');
+    this.$calloutText = this.el.querySelector('#callout-text');
+    this.$comboPill = this.el.querySelector('#combo-pill');
 
     this.$speed = this.el.querySelector('#hud-speed');
     this.$gear = this.el.querySelector('#hud-gear');
-    this.$rpmFill = this.el.querySelector('#hud-rpm-fill');
+    this.$tachoArc = this.el.querySelector('#tacho-arc');
     this.$nitroFill = this.el.querySelector('#hud-nitro-fill');
+    this.$nitroLbl = this.el.querySelector('#nitro-lbl');
     this.$driftTotal = this.el.querySelector('#hud-drift-total');
     this.$driftActive = this.el.querySelector('#hud-drift-active');
 
@@ -111,9 +129,7 @@ export class HUD {
 
     this.el.querySelectorAll('.touch-btn').forEach((btn) => {
       const k = btn.dataset.key;
-      const setState = (val) => {
-        callbacks.onTouchControl?.(k, val);
-      };
+      const setState = (val) => callbacks.onTouchControl?.(k, val);
       btn.addEventListener('pointerdown', (e) => { e.preventDefault(); setState(true); });
       btn.addEventListener('pointerup', () => setState(false));
       btn.addEventListener('pointerleave', () => setState(false));
@@ -150,25 +166,40 @@ export class HUD {
 
     this.$speed.textContent = p.speedKmh;
     this.$gear.textContent = p.gear;
-    const rpmPct = Math.min(100, Math.max(8, ((p.rpm - 800) / 7200) * 100));
-    this.$rpmFill.style.width = `${rpmPct}%`;
-    this.$rpmFill.style.background = rpmPct > 84 ? '#ff2a55' : 'linear-gradient(90deg, #00d2ff, #38bdf8)';
-    if (this.$nitroFill) {
-      this.$nitroFill.style.width = `${Math.round(p.nitro)}%`;
-    }
-    if (this.$vignette) {
-      const speedAlpha = Math.max(0, Math.min(0.75, (p.speedKmh - 95) / 160));
-      this.$vignette.style.opacity = p.isBoosting ? '0.9' : String(speedAlpha.toFixed(2));
-      this.$vignette.classList.toggle('boosting', p.isBoosting);
-    }
+    const rpmNorm = Math.min(1, Math.max(0.04, (p.rpm - 800) / 7200));
+    this.$tachoArc.style.strokeDashoffset = String(Math.round(ARC_LEN * (1 - rpmNorm)));
+    this.$tachoArc.style.stroke = rpmNorm > 0.85 ? '#ff2a55' : p.isOverdrive ? '#d946ef' : '#00e5ff';
+
+    const nitroPct = Math.round(p.nitro);
+    this.$nitroFill.style.width = `${nitroPct}%`;
+    this.$nitroLbl.textContent = p.isOverdrive ? 'OVERDRIVE!' : p.nitro >= 68 ? 'NITRO READY [SHIFT]' : 'NITRO [SHIFT]';
+    this.$nitroFill.style.background = p.isOverdrive
+      ? 'linear-gradient(90deg, #a855f7, #ff2a85, #00f0ff)'
+      : 'linear-gradient(90deg, #06b6d4, #22d3ee, #a855f7)';
 
     this.$driftTotal.textContent = p.driftScore.toLocaleString();
     if (p.activeDriftPoints > 0) {
       this.$driftActive.style.opacity = '1';
-      this.$driftActive.textContent = `DRIFT +${p.activeDriftPoints}`;
+      this.$driftActive.textContent = `+${p.activeDriftPoints} ×${p.comboMultiplier}`;
     } else {
       this.$driftActive.style.opacity = '0';
     }
+
+    // Skill Chain / Near-Miss / Air Time Callout Banner
+    if (p.calloutTimer > 0) {
+      this.$callout.style.opacity = String(Math.min(1, p.calloutTimer * 2));
+      this.$calloutText.textContent = p.calloutText;
+      this.$calloutText.style.color = p.calloutColor;
+      this.$comboPill.textContent = `×${p.comboMultiplier}`;
+    } else {
+      this.$callout.style.opacity = '0';
+    }
+
+    // High-speed Vignette & Peripheral Speed Lines
+    const speedAlpha = Math.max(0, Math.min(0.75, (p.speedKmh - 105) / 150));
+    this.$vignette.style.opacity = p.isBoosting ? '0.92' : String(speedAlpha.toFixed(2));
+    this.$vignette.classList.toggle('boosting', p.isBoosting);
+    this.$speedLines.style.opacity = p.isBoosting ? '0.78' : String(Math.max(0, (p.speedKmh - 150) / 130).toFixed(2));
 
     this.$perfFps.textContent = perf.fps;
     this.$perfMs.textContent = `${perf.frameTimeMs} ms`;

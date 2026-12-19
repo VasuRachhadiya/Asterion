@@ -551,6 +551,113 @@ html, body, #app {
   transition: width 0.06s linear;
 }
 
+/* FORZA-STYLE CURVED TACHOMETER, SKILL CALLOUT & SPEED LINES */
+.speed-lines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 8.5deg,
+    rgba(0, 229, 255, 0.14) 8.6deg 9deg,
+    transparent 9.1deg 18deg
+  );
+  -webkit-mask-image: radial-gradient(circle at center, transparent 42%, black 88%);
+  mask-image: radial-gradient(circle at center, transparent 42%, black 88%);
+  transition: opacity 0.18s ease;
+}
+
+.callout-banner {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(8, 13, 24, 0.84);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 0 22px rgba(0, 229, 255, 0.25);
+  transition: opacity 0.18s ease;
+  white-space: nowrap;
+}
+
+.callout-text {
+  font-size: 0.96rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.combo-pill {
+  background: linear-gradient(135deg, #ff2a85, #a855f7);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 900;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.forza-gauge {
+  position: relative;
+  width: 205px;
+  padding: 10px 14px 12px;
+  background: rgba(8, 13, 24, 0.82);
+  border: 1px solid rgba(0, 210, 255, 0.32);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+}
+
+.tacho-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.tacho-track {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.22);
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+
+.tacho-fill {
+  fill: none;
+  stroke: #00e5ff;
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.05s linear, stroke 0.1s ease;
+}
+
+.gauge-center {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.gauge-center .gear-badge {
+  margin-bottom: 4px;
+  font-size: 0.78rem;
+}
+
+.gauge-center .speed-num {
+  font-size: 2.35rem;
+}
+
+.gauge-center .speed-unit {
+  margin-top: 2px;
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+}
+
 /* MOBILE TOUCH CONTROLS */
 .touch-controls {
   position: absolute;

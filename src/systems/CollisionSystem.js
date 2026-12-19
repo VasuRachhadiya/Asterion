@@ -64,6 +64,7 @@ export class CollisionSystem {
 
         const vn = p.vx * nx + p.vz * nz;
         if (vn < 0) {
+          p.notifyCollision?.(Math.abs(vn));
           p.vx -= 1.35 * vn * nx;
           p.vz -= 1.35 * vn * nz;
           p.vx *= 0.85;
@@ -95,6 +96,7 @@ export class CollisionSystem {
 
           const vn = p.vx * nx + p.vz * nz;
           if (vn < 0) {
+            p.notifyCollision?.(Math.abs(vn));
             p.vx -= 1.2 * vn * nx;
             p.vz -= 1.2 * vn * nz;
           }

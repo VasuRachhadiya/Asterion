@@ -2,6 +2,40 @@ import * as THREE from 'three';
 import { CarFactory } from './CarFactory.js';
 import { VehiclePhysics } from './VehiclePhysics.js';
 
+function createContactShadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 64, 6, 32, 64, 58);
+  g.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
+  g.addColorStop(0.55, 'rgba(0, 0, 0, 0.45)');
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+function createHeadlightBeamTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 256, 0, 0);
+  g.addColorStop(0, 'rgba(225, 245, 255, 0.48)');
+  g.addColorStop(0.45, 'rgba(170, 220, 255, 0.16)');
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(28, 256);
+  ctx.lineTo(100, 256);
+  ctx.lineTo(126, 0);
+  ctx.lineTo(2, 0);
+  ctx.closePath();
+  ctx.fill();
+  return new THREE.CanvasTexture(c);
+}
+
 export class Car {
   constructor(spec, paintHex) {
     this.spec = spec;
@@ -10,52 +44,92 @@ export class Car {
     this.mesh = this.visual.root;
     this.physics = new VehiclePhysics(spec);
     this.triangleCount = CarFactory.countTriangles(this.mesh);
+    this.backfireTimer = 0;
 
-    // Headlights SpotLight pair
+    // Grounded Contact Shadow Blob (looks crisp at 60 FPS even without shadow maps)
+    const shadowGeo = new THREE.PlaneGeometry(2.65, 5.4);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: createContactShadowTexture(),
+      transparent: true,
+      depthWrite: false
+    });
+    this.contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
+    this.contactShadow.position.set(0, 0.055, 0);
+    this.mesh.add(this.contactShadow);
+
+    // Subtle Underbody Neon Glow (tints with Overdrive!)
+    const underGeo = new THREE.PlaneGeometry(1.85, 3.85);
+    underGeo.rotateX(-Math.PI / 2);
+    this.underMat = new THREE.MeshBasicMaterial({
+      color: spec.style === 'drift' ? 0xff8c00 : spec.style === 'gt' ? 0xff1e56 : 0x00d8ff,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.underglow = new THREE.Mesh(underGeo, this.underMat);
+    this.underglow.position.set(0, 0.06, 0);
+    this.mesh.add(this.underglow);
+
+    // Lightweight Additive Headlight Projection Beam on Wet Asphalt
+    const beamGeo = new THREE.PlaneGeometry(7.2, 22);
+    beamGeo.rotateX(-Math.PI / 2);
+    this.beamMat = new THREE.MeshBasicMaterial({
+      map: createHeadlightBeamTexture(),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.beamMesh = new THREE.Mesh(beamGeo, this.beamMat);
+    this.beamMesh.position.set(0, 0.075, 13.0);
+    this.mesh.add(this.beamMesh);
+
+    // Headlight SpotLight pair (optional extra real-time specular on Medium/High)
     this.headlightGroup = new THREE.Group();
-    this.headlightLeft = new THREE.SpotLight(0xdff4ff, 0, 60, Math.PI / 5, 0.5, 1.4);
+    this.headlightLeft = new THREE.SpotLight(0xe4f5ff, 0, 62, Math.PI / 5, 0.5, 1.35);
     this.headlightLeft.position.set(-0.65, 0.52, 2.25);
-    this.headlightLeft.target.position.set(-0.65, 0.0, 22);
+    this.headlightLeft.target.position.set(-0.65, 0.0, 24);
     this.headlightGroup.add(this.headlightLeft);
     this.headlightGroup.add(this.headlightLeft.target);
 
-    this.headlightRight = new THREE.SpotLight(0xdff4ff, 0, 60, Math.PI / 5, 0.5, 1.4);
+    this.headlightRight = new THREE.SpotLight(0xe4f5ff, 0, 62, Math.PI / 5, 0.5, 1.35);
     this.headlightRight.position.set(0.65, 0.52, 2.25);
-    this.headlightRight.target.position.set(0.65, 0.0, 22);
+    this.headlightRight.target.position.set(0.65, 0.0, 24);
     this.headlightGroup.add(this.headlightRight);
     this.headlightGroup.add(this.headlightRight.target);
     this.mesh.add(this.headlightGroup);
 
-    // Nitro Exhaust Flames
-    const flameGeo = new THREE.ConeGeometry(0.11, 0.75, 8);
+    // Twin Nitro / Shift-Backfire Exhaust Flames
+    const flameGeo = new THREE.ConeGeometry(0.12, 0.92, 8);
     flameGeo.rotateX(-Math.PI / 2);
-    flameGeo.translate(0, 0, -0.38);
-    const flameMat = new THREE.MeshBasicMaterial({
+    flameGeo.translate(0, 0, -0.46);
+    this.flameMat = new THREE.MeshBasicMaterial({
       color: 0x00e5ff,
       transparent: true,
-      opacity: 0.85
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending
     });
     this.nitroFlames = [];
-    for (const fx of [-0.45, 0.45]) {
-      const f = new THREE.Mesh(flameGeo, flameMat);
-      f.position.set(fx, 0.21, -2.35);
+    for (const fx of [-0.43, 0.43]) {
+      const f = new THREE.Mesh(flameGeo, this.flameMat);
+      f.position.set(fx, 0.23, -2.32);
       f.visible = false;
       this.visual.bodyGroup.add(f);
       this.nitroFlames.push(f);
     }
 
-    // Subtle Underbody Neon Strip
-    const underGeo = new THREE.PlaneGeometry(1.75, 3.6);
-    underGeo.rotateX(-Math.PI / 2);
-    const underMat = new THREE.MeshBasicMaterial({
-      color: 0x00d8ff,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false
-    });
-    this.underglow = new THREE.Mesh(underGeo, underMat);
-    this.underglow.position.set(0, 0.06, 0);
-    this.mesh.add(this.underglow);
+    // Crisp White Reverse Lights
+    this.revMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const revGeo = new THREE.BoxGeometry(0.26, 0.04, 0.05);
+    this.revLights = [];
+    for (const rx of [-0.62, 0.62]) {
+      const rl = new THREE.Mesh(revGeo, this.revMat);
+      rl.position.set(rx, 0.50, -2.26);
+      rl.visible = false;
+      this.visual.bodyGroup.add(rl);
+      this.revLights.push(rl);
+    }
   }
 
   setPaintColor(hex) {
@@ -63,13 +137,14 @@ export class Car {
     this.visual.paintMat.color.setHex(hex);
   }
 
-  setHeadlightsEnabled(enabled, intensity = 20) {
+  setHeadlightsEnabled(enabled, intensity = 22) {
     const val = enabled ? intensity : 0;
     this.headlightLeft.intensity = val;
     this.headlightRight.intensity = val;
+    this.beamMesh.visible = true;
   }
 
-  syncVisuals() {
+  syncVisuals(dt = 0.016) {
     const p = this.physics;
     this.mesh.position.set(p.x, p.y, p.z);
     this.mesh.rotation.set(0, p.heading, 0);
@@ -87,15 +162,31 @@ export class Car {
     this.visual.wheelNodes.rlSpin.rotation.x = p.wheelSpin;
     this.visual.wheelNodes.rrSpin.rotation.x = p.wheelSpin;
 
-    this.visual.taillightMat.emissiveIntensity = p.isBraking ? 6.5 : 2.2;
+    this.visual.taillightMat.emissiveIntensity = p.isBraking ? 7.5 : 2.6;
 
-    // Nitro exhaust flames
-    const flicker = 0.8 + Math.random() * 0.55;
-    for (const f of this.nitroFlames) {
-      f.visible = p.isBoosting;
-      if (p.isBoosting) {
-        f.scale.set(1, 1, flicker);
-      }
+    for (const rl of this.revLights) rl.visible = p.isReversing;
+
+    if (p.justShifted && this.spec.style !== 'spectre') {
+      this.backfireTimer = 0.085;
     }
+    if (this.backfireTimer > 0) this.backfireTimer = Math.max(0, this.backfireTimer - dt);
+
+    const showFlame = p.isBoosting || this.backfireTimer > 0;
+    if (showFlame) {
+      this.flameMat.color.setHex(
+        this.backfireTimer > 0 && !p.isBoosting ? 0xff7b29 : p.isOverdrive ? 0xd946ef : 0x00f0ff
+      );
+      const flicker = 0.8 + Math.random() * 0.65;
+      const scaleLen = p.isOverdrive ? 1.45 * flicker : p.isBoosting ? 1.05 * flicker : 0.65;
+      for (const f of this.nitroFlames) {
+        f.visible = true;
+        f.scale.set(1, 1, scaleLen);
+      }
+    } else {
+      for (const f of this.nitroFlames) f.visible = false;
+    }
+
+    // Pulse contact shadow softer when airborne
+    this.contactShadow.visible = !p.isAirborne || p.y < 3.5;
   }
 }

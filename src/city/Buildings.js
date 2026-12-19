@@ -10,39 +10,89 @@ import {
   isOnRoadOrWaterOrPark
 } from './CityLayout.js';
 
-function createWindowTexture(style) {
+function createFacadeTexture(style) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = style === 'industrial' ? '#1e222a' : style === 'residential' ? '#282d38' : '#0e1420';
-  ctx.fillRect(0, 0, 256, 512);
+  if (style === 'downtown') {
+    ctx.fillStyle = '#0c1320';
+    ctx.fillRect(0, 0, 256, 512);
+    const cols = 12;
+    const rows = 30;
+    const cw = 256 / cols;
+    const ch = 512 / rows;
 
-  const cols = style === 'industrial' ? 6 : 12;
-  const rows = style === 'industrial' ? 12 : 28;
-  const cellW = 256 / cols;
-  const cellH = 512 / rows;
-
-  for (let r = 0; r < rows; r++) {
-    // Architectural floor slab band
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(0, r * cellH, 256, 3);
-
-    for (let c = 0; c < cols; c++) {
-      const lit = Math.random() > (style === 'industrial' ? 0.65 : 0.42);
-      if (lit) {
-        if (style === 'downtown') {
-          ctx.fillStyle = Math.random() > 0.22 ? '#8be9ff' : '#ff79c6';
-        } else if (style === 'industrial') {
-          ctx.fillStyle = '#ffb86c';
-        } else {
-          ctx.fillStyle = Math.random() > 0.28 ? '#ffe5a3' : '#a8dcff';
-        }
-      } else {
-        ctx.fillStyle = '#080c14';
+    for (let r = 0; r < rows; r++) {
+      // Realistic dark mechanical floors every 10th floor
+      const isMech = r === 0 || r === 10 || r === 20;
+      ctx.fillStyle = '#05080f';
+      ctx.fillRect(0, r * ch, 256, 3);
+      if (isMech) {
+        ctx.fillStyle = '#0a0f18';
+        ctx.fillRect(0, r * ch + 3, 256, ch - 3);
+        continue;
       }
-      ctx.fillRect(c * cellW + 3, r * cellH + 4, cellW - 6, cellH - 7);
+      // Entire office suites lit together rather than noisy confetti
+      const floorLitBias = Math.random() > 0.35 ? 0.55 : 0.16;
+      const floorHue = Math.random() > 0.25 ? '#9ce9ff' : Math.random() > 0.5 ? '#ffe7b3' : '#ff99d6';
+      for (let c = 0; c < cols; c++) {
+        if (Math.random() < floorLitBias) {
+          ctx.fillStyle = floorHue;
+        } else {
+          ctx.fillStyle = '#080e18';
+        }
+        ctx.fillRect(c * cw + 2, r * ch + 4, cw - 4, ch - 6);
+      }
+    }
+  } else if (style === 'industrial') {
+    ctx.fillStyle = '#20252d';
+    ctx.fillRect(0, 0, 256, 512);
+    // Corrugated vertical siding ribs
+    for (let x = 0; x < 256; x += 8) {
+      ctx.fillStyle = x % 16 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.18)';
+      ctx.fillRect(x, 0, 4, 512);
+    }
+    // Amber clerestory factory windows
+    for (let r = 1; r < 6; r++) {
+      for (let c = 0; c < 6; c++) {
+        ctx.fillStyle = Math.random() > 0.4 ? '#ffbe6e' : '#0f141c';
+        ctx.fillRect(c * 42 + 6, r * 72 + 12, 30, 18);
+      }
+    }
+    // Bottom hazard stripe band
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(0, 492, 256, 20);
+    ctx.fillStyle = '#14171d';
+    for (let x = -20; x < 276; x += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x, 512);
+      ctx.lineTo(x + 12, 492);
+      ctx.lineTo(x + 24, 492);
+      ctx.lineTo(x + 12, 512);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else {
+    // Residential warm brick / stucco facade with cozy curtains
+    ctx.fillStyle = '#2e2a2c';
+    ctx.fillRect(0, 0, 256, 512);
+    const cols = 6;
+    const rows = 14;
+    const cw = 256 / cols;
+    const ch = 512 / rows;
+    for (let r = 0; r < rows; r++) {
+      ctx.fillStyle = '#1a1719';
+      ctx.fillRect(0, r * ch, 256, 4);
+      for (let c = 0; c < cols; c++) {
+        const lit = Math.random() > 0.42;
+        ctx.fillStyle = lit ? (Math.random() > 0.3 ? '#ffd89b' : '#b2dcff') : '#0b0e15';
+        ctx.fillRect(c * cw + 8, r * ch + 9, cw - 16, ch - 15);
+        // Dark window mullion cross
+        ctx.fillStyle = '#1a1719';
+        ctx.fillRect(c * cw + cw * 0.5 - 1, r * ch + 9, 2, ch - 15);
+      }
     }
   }
 
@@ -53,45 +103,76 @@ function createWindowTexture(style) {
   return tex;
 }
 
-function createArchitecturalModuleGeo(def) {
-  const parts = [];
-  const addPart = (geo, x = 0, y = 0, z = 0) => {
+function createBillboardTexture(title, sub, accent) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#090e1c';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, 248, 120);
+  ctx.fillStyle = accent;
+  ctx.font = 'bold 34px Segoe UI, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, 128, 62);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 16px Segoe UI, sans-serif';
+  ctx.fillText(sub, 128, 96);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * Separates windowed wall geometry from solid roof/podium/spire geometry
+ * so windows NEVER appear diagonally on pitched roofs, smokestacks, or spires!
+ */
+function createSplitBuildingModule(def) {
+  const wallParts = [];
+  const roofParts = [];
+
+  const add = (target, geo, x = 0, y = 0, z = 0) => {
     const g = geo.toNonIndexed ? geo.toNonIndexed() : geo;
     g.translate(x, y, z);
-    parts.push(g);
+    target.push(g);
   };
 
   if (def.matType === 'downtown') {
-    // Ground-floor podium + main tower + stepped crown + penthouse + spire
-    addPart(new THREE.BoxGeometry(def.w + 3, 7, def.d + 3), 0, 3.5, 0);
-    addPart(new THREE.BoxGeometry(def.w, def.h - 14, def.d), 0, 7 + (def.h - 14) / 2, 0);
-    addPart(new THREE.BoxGeometry(def.w * 0.72, 9, def.d * 0.72), 0, def.h - 7 + 4.5, 0);
-    addPart(new THREE.BoxGeometry(def.w * 0.38, 4, def.d * 0.38), 0, def.h + 4, 0);
+    // Windowed main shaft & stepped upper tier
+    add(wallParts, new THREE.BoxGeometry(def.w, def.h - 14, def.d), 0, 7 + (def.h - 14) / 2, 0);
+    add(wallParts, new THREE.BoxGeometry(def.w * 0.72, 9, def.d * 0.72), 0, def.h - 7 + 4.5, 0);
+    // Solid architectural podium, ledge caps, mechanical penthouse & spire
+    add(roofParts, new THREE.BoxGeometry(def.w + 3.4, 7, def.d + 3.4), 0, 3.5, 0);
+    add(roofParts, new THREE.BoxGeometry(def.w + 0.8, 0.9, def.d + 0.8), 0, def.h - 7, 0);
+    add(roofParts, new THREE.BoxGeometry(def.w * 0.40, 4.2, def.d * 0.40), 0, def.h + 4.1, 0);
     if (def.h > 75) {
-      addPart(new THREE.CylinderGeometry(0.35, 0.7, 14, 6), 0, def.h + 13, 0);
+      add(roofParts, new THREE.CylinderGeometry(0.3, 0.75, 16, 6), 0, def.h + 14, 0);
     }
   } else if (def.matType === 'industrial') {
-    // Industrial warehouse/factory + roof monitor + twin smokestacks
-    addPart(new THREE.BoxGeometry(def.w, def.h, def.d), 0, def.h / 2, 0);
-    addPart(new THREE.BoxGeometry(def.w * 0.6, 2.5, def.d * 0.45), 0, def.h + 1.25, 0);
-    addPart(new THREE.CylinderGeometry(0.9, 1.2, 8, 8), -def.w * 0.3, def.h + 4, -def.d * 0.25);
-    addPart(new THREE.CylinderGeometry(0.9, 1.2, 8, 8), -def.w * 0.15, def.h + 4, -def.d * 0.25);
+    add(wallParts, new THREE.BoxGeometry(def.w, def.h, def.d), 0, def.h / 2, 0);
+    add(roofParts, new THREE.BoxGeometry(def.w + 0.8, 0.8, def.d + 0.8), 0, def.h + 0.4, 0);
+    add(roofParts, new THREE.BoxGeometry(def.w * 0.62, 2.4, def.d * 0.45), 0, def.h + 1.6, 0);
+    add(roofParts, new THREE.CylinderGeometry(0.85, 1.2, 9, 8), -def.w * 0.30, def.h + 4.5, -def.d * 0.25);
+    add(roofParts, new THREE.CylinderGeometry(0.85, 1.2, 9, 8), -def.w * 0.14, def.h + 4.5, -def.d * 0.25);
   } else {
-    // Residential home / apartment + cornice + pitched roof on smaller homes
-    addPart(new THREE.BoxGeometry(def.w, def.h, def.d), 0, def.h / 2, 0);
-    addPart(new THREE.BoxGeometry(def.w + 1.0, 0.8, def.d + 1.0), 0, def.h + 0.4, 0);
+    add(wallParts, new THREE.BoxGeometry(def.w, def.h, def.d), 0, def.h / 2, 0);
+    add(roofParts, new THREE.BoxGeometry(def.w + 1.0, 0.7, def.d + 1.0), 0, def.h + 0.35, 0);
     if (def.h <= 16) {
-      const roof = new THREE.ConeGeometry(Math.max(def.w, def.d) * 0.74, 5.5, 4);
+      const roof = new THREE.ConeGeometry(Math.max(def.w, def.d) * 0.74, 5.2, 4);
       roof.rotateY(Math.PI / 4);
-      addPart(roof, 0, def.h + 3.4, 0);
+      add(roofParts, roof, 0, def.h + 3.25, 0);
     } else {
-      addPart(new THREE.BoxGeometry(def.w * 0.45, 2.5, def.d * 0.45), 0, def.h + 1.9, 0);
+      add(roofParts, new THREE.BoxGeometry(def.w * 0.42, 2.6, def.d * 0.42), 0, def.h + 1.9, 0);
     }
   }
 
-  const merged = mergeGeometries(parts, false);
-  merged.computeVertexNormals();
-  return merged;
+  const wallGeo = mergeGeometries(wallParts, false);
+  wallGeo.computeVertexNormals();
+  const roofGeo = mergeGeometries(roofParts, false);
+  roofGeo.computeVertexNormals();
+  return { wallGeo, roofGeo };
 }
 
 export class Buildings {
@@ -101,22 +182,25 @@ export class Buildings {
     this.group = new THREE.Group();
     this.group.name = 'CityBuildingsAndProps';
 
-    this.downtownTex = createWindowTexture('downtown');
-    this.industrialTex = createWindowTexture('industrial');
-    this.residentialTex = createWindowTexture('residential');
+    this.downtownTex = createFacadeTexture('downtown');
+    this.industrialTex = createFacadeTexture('industrial');
+    this.residentialTex = createFacadeTexture('residential');
 
     this.neonMeshes = [];
-    this.lampHeadMat = new THREE.MeshBasicMaterial({ color: 0xfff0cc });
+    this.lampHeadMat = new THREE.MeshBasicMaterial({ color: 0xffe8c2 });
+    this.sigRedMat = new THREE.MeshBasicMaterial({ color: 0x330810 });
+    this.sigGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    this.beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2244 });
 
     this._buildCityBlocks();
     this._buildStreetLampsAndSignals();
     this._buildTreesAndParkFoliage();
+    this._buildBillboards();
 
     this.scene.add(this.group);
   }
 
   _buildCityBlocks() {
-    // 12 reusable building modules (4 Downtown/Midtown, 4 Industrial, 4 Brooklyn/Residential)
     const moduleDefs = [
       // Midtown & Downtown (0..3)
       { id: 0, w: 28, h: 86, d: 28, matType: 'downtown', neon: 0x00e5ff },
@@ -137,6 +221,7 @@ export class Buildings {
 
     const buckets = moduleDefs.map(() => []);
     const neonPlacements = [];
+    const beaconPlacements = [];
     const sidewalkPlacements = [];
 
     let seed = 4242;
@@ -148,12 +233,15 @@ export class Buildings {
     for (let x = -660; x <= 660; x += 56) {
       for (let z = -660; z <= 660; z += 56) {
         if (isOnRoadOrWaterOrPark(x, z, 20)) continue;
-        // Reserve space for Railway corridor (x ≈ 645) and Landmarks (Hospital, Police, School, Mall)
-        if (Math.abs(x - 645) < 32) continue;
-        if (Math.hypot(x - 100, z + 200) < 42) continue;
-        if (Math.hypot(x - 100, z) < 38) continue;
-        if (Math.hypot(x - 100, z - 400) < 42) continue;
-        if (Math.hypot(x - 300, z + 200) < 48) continue;
+        // Reserve clean footprints for Railway Corridor & ALL Real-World Landmarks
+        if (Math.abs(x - 645) < 34) continue;
+        if (Math.hypot(x - 100, z + 200) < 46) continue; // Hospital
+        if (Math.hypot(x - 100, z) < 42) continue;       // Police Precinct
+        if (Math.hypot(x - 100, z - 400) < 48) continue; // School
+        if (Math.hypot(x - 300, z + 200) < 52) continue; // Shopping Mall & Market
+        if (Math.hypot(x + 20, z + 240) < 36) continue;  // Apex Fuel Station
+        if (Math.hypot(x - 300, z - 400) < 42) continue; // Fire Station
+        if (Math.hypot(x + 80, z - 100) < 42) continue;  // Riverfront Ferris Wheel
 
         const district = getDistrictAt(x, z);
         if (district === 'West Harbor & Industrial' && rand() > 0.72) {
@@ -169,7 +257,7 @@ export class Buildings {
         const modIdx = candidates[Math.floor(rand() * candidates.length)];
         const def = moduleDefs[modIdx];
         const rotY = Math.floor(rand() * 4) * (Math.PI / 2);
-        const hScale = 0.85 + rand() * 0.45;
+        const hScale = 0.85 + rand() * 0.42;
 
         buckets[modIdx].push({ x, z, rotY, hScale });
         sidewalkPlacements.push({ x, z, w: def.w + 10, d: def.d + 10 });
@@ -178,13 +266,17 @@ export class Buildings {
         const hd = (rotY % Math.PI === 0 ? def.d : def.w) * 0.5;
         this.collisionSystem.addStaticBox(x - hw, x + hw, z - hd, z + hd);
 
-        if (rand() > 0.25) {
+        if (def.matType === 'downtown' && def.h > 75) {
+          beaconPlacements.push({ x, y: (def.h + 22) * hScale, z });
+        }
+
+        if (rand() > 0.22) {
           neonPlacements.push({
             x,
             y: Math.min(8.5, def.h * hScale * 0.35),
             z,
-            w: def.w * 0.55,
-            d: def.d,
+            w: def.w * 0.56,
+            d: def.d + 0.5,
             rotY,
             color: def.neon
           });
@@ -192,31 +284,37 @@ export class Buildings {
       }
     }
 
-    const mats = {
+    const wallMats = {
       downtown: new THREE.MeshStandardMaterial({
         map: this.downtownTex,
         emissiveMap: this.downtownTex,
         emissive: 0xffffff,
-        emissiveIntensity: 0.78,
-        roughness: 0.32,
-        metalness: 0.48
+        emissiveIntensity: 0.82,
+        roughness: 0.22,
+        metalness: 0.65
       }),
       industrial: new THREE.MeshStandardMaterial({
         map: this.industrialTex,
         emissiveMap: this.industrialTex,
-        emissive: 0xffd2a0,
-        emissiveIntensity: 0.45,
-        roughness: 0.75,
-        metalness: 0.25
+        emissive: 0xffc88a,
+        emissiveIntensity: 0.42,
+        roughness: 0.72,
+        metalness: 0.32
       }),
       residential: new THREE.MeshStandardMaterial({
         map: this.residentialTex,
         emissiveMap: this.residentialTex,
-        emissive: 0xffe8c2,
-        emissiveIntensity: 0.58,
-        roughness: 0.65,
-        metalness: 0.1
+        emissive: 0xffe4b8,
+        emissiveIntensity: 0.55,
+        roughness: 0.68,
+        metalness: 0.08
       })
+    };
+
+    const roofMats = {
+      downtown: new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.42, metalness: 0.55 }),
+      industrial: new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.78, metalness: 0.35 }),
+      residential: new THREE.MeshStandardMaterial({ color: 0x3b2420, roughness: 0.88, metalness: 0.05 })
     };
 
     const dummy = new THREE.Object3D();
@@ -224,28 +322,29 @@ export class Buildings {
       const list = buckets[idx];
       if (list.length === 0) return;
 
-      const geo = createArchitecturalModuleGeo(def);
-      const inst = new THREE.InstancedMesh(geo, mats[def.matType], list.length);
-      inst.castShadow = false;
-      inst.receiveShadow = false;
+      const { wallGeo, roofGeo } = createSplitBuildingModule(def);
+      const wallInst = new THREE.InstancedMesh(wallGeo, wallMats[def.matType], list.length);
+      const roofInst = new THREE.InstancedMesh(roofGeo, roofMats[def.matType], list.length);
 
       list.forEach((item, i) => {
         dummy.position.set(item.x, 0, item.z);
         dummy.rotation.set(0, item.rotY, 0);
         dummy.scale.set(1, item.hScale, 1);
         dummy.updateMatrix();
-        inst.setMatrixAt(i, dummy.matrix);
+        wallInst.setMatrixAt(i, dummy.matrix);
+        roofInst.setMatrixAt(i, dummy.matrix);
       });
-      this.group.add(inst);
+      this.group.add(wallInst);
+      this.group.add(roofInst);
     });
 
+    // Sidewalk Pads
     if (sidewalkPlacements.length > 0) {
       const swGeo = new THREE.BoxGeometry(1, 0.22, 1);
-      const swMat = new THREE.MeshStandardMaterial({ color: 0x222733, roughness: 0.85 });
+      const swMat = new THREE.MeshStandardMaterial({ color: 0x242a36, roughness: 0.82 });
       const swInst = new THREE.InstancedMesh(swGeo, swMat, sidewalkPlacements.length);
-      swInst.receiveShadow = true;
       sidewalkPlacements.forEach((s, i) => {
-        dummy.position.set(s.x, 0.05, s.z);
+        dummy.position.set(s.x, 0.04, s.z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(s.w, 1, s.d);
         dummy.updateMatrix();
@@ -254,17 +353,16 @@ export class Buildings {
       this.group.add(swInst);
     }
 
+    // Neon Shop Fascia Signs
     if (neonPlacements.length > 0) {
-      const neonGeo = new THREE.BoxGeometry(1, 1.5, 0.28);
+      const neonGeo = new THREE.BoxGeometry(1, 1.35, 0.28);
       const neonMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
       const neonInst = new THREE.InstancedMesh(neonGeo, neonMat, neonPlacements.length);
       const col = new THREE.Color();
 
       neonPlacements.forEach((n, i) => {
-        const offset = n.d * 0.5 + 0.22;
-        const ox = Math.sin(n.rotY) * offset;
-        const oz = Math.cos(n.rotY) * offset;
-        dummy.position.set(n.x + ox, n.y, n.z + oz);
+        const offset = n.d * 0.5 + 1.5;
+        dummy.position.set(n.x + Math.sin(n.rotY) * offset, n.y, n.z + Math.cos(n.rotY) * offset);
         dummy.rotation.set(0, n.rotY, 0);
         dummy.scale.set(n.w, 1, 1);
         dummy.updateMatrix();
@@ -276,24 +374,57 @@ export class Buildings {
       this.group.add(neonInst);
       this.neonMeshes.push(neonInst);
     }
+
+    // Blinking Rooftop Aviation Warning Beacons
+    if (beaconPlacements.length > 0) {
+      const bGeo = new THREE.SphereGeometry(0.95, 6, 6);
+      const bInst = new THREE.InstancedMesh(bGeo, this.beaconMat, beaconPlacements.length);
+      beaconPlacements.forEach((b, i) => {
+        dummy.position.set(b.x, b.y, b.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        bInst.setMatrixAt(i, dummy.matrix);
+      });
+      this.group.add(bInst);
+    }
+  }
+
+  _buildBillboards() {
+    const ads = [
+      { x: 35, y: 24, z: -145, rotY: 0, title: 'ASTERION', sub: 'NIGHT GRAND PRIX', accent: '#00e5ff' },
+      { x: -35, y: 22, z: -310, rotY: 0, title: 'VELOCITY', sub: 'HYPER PERFORMANCE', accent: '#ff2a85' },
+      { x: 195, y: 26, z: -120, rotY: -Math.PI / 2, title: 'NEO RAMEN', sub: 'OPEN 24 HOURS', accent: '#fbbf24' },
+      { x: 165, y: 20, z: -315, rotY: Math.PI / 2, title: 'PULSE AUDIO', sub: 'STUDIO SOUND', accent: '#a855f7' }
+    ];
+    for (const a of ads) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(18, 9, 0.5),
+        new THREE.MeshBasicMaterial({ map: createBillboardTexture(a.title, a.sub, a.accent) })
+      );
+      mesh.position.set(a.x, a.y, a.z);
+      mesh.rotation.y = a.rotY;
+      this.group.add(mesh);
+      this.neonMeshes.push(mesh);
+    }
   }
 
   _buildStreetLampsAndSignals() {
     const positions = [];
     for (const rx of MAJOR_ROADS_X) {
-      for (let z = -680; z <= 680; z += 55) {
+      for (let z = -660; z <= 660; z += 55) {
         if (MAJOR_ROADS_Z.some((rz) => Math.abs(z - rz) < 16)) continue;
         positions.push({ x: rx + 10.2, z, rotY: Math.PI });
         positions.push({ x: rx - 10.2, z, rotY: 0 });
       }
     }
 
-    const poleGeo = new THREE.CylinderGeometry(0.11, 0.15, 6.5, 6);
-    poleGeo.translate(0, 3.25, 0);
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x323946, metalness: 0.7, roughness: 0.4 });
+    const poleGeo = new THREE.CylinderGeometry(0.11, 0.15, 6.8, 6);
+    poleGeo.translate(0, 3.4, 0);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x333c4a, metalness: 0.72, roughness: 0.38 });
     const poleInst = new THREE.InstancedMesh(poleGeo, poleMat, positions.length);
 
-    const headGeo = new THREE.BoxGeometry(1.0, 0.2, 0.38);
+    const headGeo = new THREE.BoxGeometry(1.1, 0.18, 0.42);
     const headInst = new THREE.InstancedMesh(headGeo, this.lampHeadMat, positions.length);
 
     const dummy = new THREE.Object3D();
@@ -304,7 +435,7 @@ export class Buildings {
       dummy.updateMatrix();
       poleInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(p.x + (p.rotY === 0 ? 0.55 : -0.55), 6.5, p.z);
+      dummy.position.set(p.x + (p.rotY === 0 ? 0.65 : -0.65), 6.8, p.z);
       dummy.updateMatrix();
       headInst.setMatrixAt(i, dummy.matrix);
     });
@@ -312,7 +443,7 @@ export class Buildings {
     this.group.add(poleInst);
     this.group.add(headInst);
 
-    // Intersection Traffic Signals
+    // Intersection Traffic Signals with live Red / Green heads
     const sigPos = [];
     for (const ix of MAJOR_ROADS_X) {
       for (const iz of MAJOR_ROADS_Z) {
@@ -321,13 +452,16 @@ export class Buildings {
       }
     }
 
-    const sigPostGeo = new THREE.CylinderGeometry(0.10, 0.12, 4.6, 6);
-    sigPostGeo.translate(0, 2.3, 0);
+    const sigPostGeo = new THREE.CylinderGeometry(0.10, 0.12, 4.8, 6);
+    sigPostGeo.translate(0, 2.4, 0);
     const sigPostInst = new THREE.InstancedMesh(sigPostGeo, poleMat, sigPos.length);
 
-    const sigLightGeo = new THREE.BoxGeometry(0.45, 1.1, 0.45);
-    const sigLightMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-    const sigLightInst = new THREE.InstancedMesh(sigLightGeo, sigLightMat, sigPos.length);
+    const housingGeo = new THREE.BoxGeometry(0.55, 1.35, 0.48);
+    const housingInst = new THREE.InstancedMesh(housingGeo, poleMat, sigPos.length);
+
+    const bulbGeo = new THREE.SphereGeometry(0.18, 6, 6);
+    const redInst = new THREE.InstancedMesh(bulbGeo, this.sigRedMat, sigPos.length);
+    const greenInst = new THREE.InstancedMesh(bulbGeo, this.sigGreenMat, sigPos.length);
 
     sigPos.forEach((s, i) => {
       dummy.position.set(s.x, 0, s.z);
@@ -336,12 +470,22 @@ export class Buildings {
       dummy.updateMatrix();
       sigPostInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(s.x, 4.6, s.z);
+      dummy.position.set(s.x, 4.9, s.z);
       dummy.updateMatrix();
-      sigLightInst.setMatrixAt(i, dummy.matrix);
+      housingInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(s.x, 5.25, s.z + 0.22);
+      dummy.updateMatrix();
+      redInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(s.x, 4.55, s.z + 0.22);
+      dummy.updateMatrix();
+      greenInst.setMatrixAt(i, dummy.matrix);
     });
     this.group.add(sigPostInst);
-    this.group.add(sigLightInst);
+    this.group.add(housingInst);
+    this.group.add(redInst);
+    this.group.add(greenInst);
   }
 
   _buildTreesAndParkFoliage() {
@@ -349,18 +493,14 @@ export class Buildings {
     const parkCx = (CENTRAL_PARK.minX + CENTRAL_PARK.maxX) * 0.5;
     const parkCz = (CENTRAL_PARK.minZ + CENTRAL_PARK.maxZ) * 0.5;
 
-    // Dense trees inside Central Park (avoiding loop road & central lake)
     for (let x = CENTRAL_PARK.minX + 36; x <= CENTRAL_PARK.maxX - 36; x += 22) {
       for (let z = CENTRAL_PARK.minZ + 36; z <= CENTRAL_PARK.maxZ - 36; z += 22) {
-        const distLake = Math.hypot(x - parkCx, z - parkCz);
-        if (distLake < 52) continue;
+        if (Math.hypot(x - parkCx, z - parkCz) < 52) continue;
         if ((Math.abs(x * 3 + z * 5) % 7) < 4) {
           treePositions.push({ x, z, scale: 0.9 + ((Math.abs(x + z) % 5) * 0.14) });
         }
       }
     }
-
-    // Street trees in Brooklyn Heights
     for (let x = 20; x <= 680; x += 48) {
       for (let z = 320; z <= 680; z += 48) {
         if (isOnRoadOrWaterOrPark(x, z, 14)) continue;
@@ -369,7 +509,6 @@ export class Buildings {
         }
       }
     }
-
     if (treePositions.length === 0) return;
 
     const trunkGeo = new THREE.CylinderGeometry(0.24, 0.34, 2.6, 6);
@@ -377,9 +516,9 @@ export class Buildings {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.9 });
     const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treePositions.length);
 
-    const crownGeo = new THREE.ConeGeometry(2.1, 4.8, 7);
-    crownGeo.translate(0, 4.4, 0);
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0x165b33, roughness: 0.85 });
+    const crownGeo = new THREE.DodecahedronGeometry(2.2, 0);
+    crownGeo.translate(0, 4.1, 0);
+    const crownMat = new THREE.MeshStandardMaterial({ color: 0x1a5e34, roughness: 0.85 });
     const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treePositions.length);
 
     const dummy = new THREE.Object3D();
@@ -391,7 +530,6 @@ export class Buildings {
       trunkInst.setMatrixAt(i, dummy.matrix);
       crownInst.setMatrixAt(i, dummy.matrix);
     });
-
     this.group.add(trunkInst);
     this.group.add(crownInst);
   }
@@ -400,6 +538,17 @@ export class Buildings {
     this.neonMeshes.forEach((m) => {
       m.visible = !isBasic;
     });
-    this.lampHeadMat.color.setHex(isBasic ? 0x555555 : 0xfff0cc);
+    this.lampHeadMat.color.setHex(isBasic ? 0x555555 : 0xffe8c2);
+  }
+
+  update(time) {
+    // Blink rooftop skyscraper aviation beacons
+    const beaconOn = Math.sin(time * 2.8) > 0.35;
+    this.beaconMat.color.setHex(beaconOn ? 0xff2244 : 0x33050c);
+
+    // Cycle intersection traffic signals (12s green / 12s red)
+    const greenPhase = Math.floor(time / 12) % 2 === 0;
+    this.sigGreenMat.color.setHex(greenPhase ? 0x22c55e : 0x0a2e18);
+    this.sigRedMat.color.setHex(greenPhase ? 0x330810 : 0xff2233);
   }
 }

@@ -186,8 +186,9 @@ export class MainMenu {
           <div><span>D / Arrow Right</span><strong>Steer Right</strong></div>
           <div><span>Space</span><strong>Handbrake / Drift</strong></div>
           <div><span>Shift / N</span><strong>Nitrous Boost</strong></div>
-          <div><span>C</span><strong>Cycle Camera (4 Views)</strong></div>
-          <div><span>R</span><strong>Reset Vehicle</strong></div>
+          <div><span>C</span><strong>Cycle Camera (5 Views)</strong></div>
+          <div><span>B</span><strong>Look Behind</strong></div>
+          <div><span>R</span><strong>Reset to Nearest Road</strong></div>
           <div><span>M</span><strong>Toggle Mini-Map</strong></div>
           <div><span>V</span><strong>Cycle Weather</strong></div>
           <div><span>T</span><strong>Cinematic City Tour</strong></div>

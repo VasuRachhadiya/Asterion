@@ -8,17 +8,14 @@ All 3D vehicles, city districts, roads, bridges, waterfall, shaders, weather eff
 
 ## Features
 
-- **4 Original Procedural Sports Cars**: *Asterion Apex*, *Valkyrie GT*, *Spectre EV*, and *Driftwing RS*, each with sculpted body geometry, steerable/rotating wheels, interior dashboard, rotating steering wheel, driver & passenger seats, side mirrors, bumpers, spoiler, headlights, tail lights, and 7 selectable paint colors.
-- **900m × 900m Open-World City**:
-  - **Downtown**: Tall skyscrapers, neon shop signs, office towers, wide boulevards.
-  - **Industrial Zone**: Warehouses, factories, loading areas, parking yards, bridges.
-  - **Residential Zone**: Apartments, houses, parks, trees, neighborhood shops.
-  - **Canal & Bridges**: Recessed neon canal with 5 elevated bridges and an animated waterfall feature.
-- **AI Traffic & Pedestrians**: Lane-following traffic with intersection turns and obstacle avoidance, plus sidewalk pedestrians and AABB/circle collision detection.
-- **Driving Physics & 4 Camera Modes**: Acceleration, braking, reverse, speed-dependent steering, handbrake drifting with drift score, suspension pitch/roll, and smooth transitions across *Third-Person*, *Hood*, *Cockpit*, and *Cinematic Wide* cameras.
-- **Weather, Wet-Road Shaders & Comparison Mode**: Light/Moderate/Heavy rain, Clear Night, exponential fog, animated sky clouds, procedural wet-asphalt puddle reflections, and a live **Basic (Before) vs Enhanced (After)** comparison toggle with real-time FPS tracking.
-- **Procedural Web Audio API**: Synthesized engine idle/accel/high-RPM, tire friction, drift screech, rain, passing traffic whoosh, and ambient city hum.
-- **4 Gameplay Modes**: Free Roam, Time Trial, Drift Challenge, and Cinematic City Tour (`T`).
+- **4 Original Procedural Sports Cars**: *Asterion Apex*, *Valkyrie GT*, *Spectre EV*, and *Driftwing RS*, each with sculpted 3D lofted geometry, contact shadows, additive headlight beam cones, reverse lights, exhaust shift backfire pops, underbody neon glow, and 7 selectable paint colors.
+- **Procedural PMREM Environment Reflections**: Night-city neon & Sunset Dusk `PMREMGenerator` environment maps give crisp metallic paint, alloy rim, glass, and wet-asphalt reflections at zero per-frame GPU cost.
+- **1600m × 1600m Living City**:
+  - **4 Districts**: *Midtown & Downtown* (skyscrapers with mechanical floors, podiums, spires, aviation beacons & billboards), *West Harbor & Industrial*, *Central Park* (loop road, illuminated lake & waterfall), and *Brooklyn Heights* (pitched-roof homes & apartments).
+  - **Real-World Landmarks**: *City Hospital* (ambulances, EMTs, helipad), *Police Precinct* (cruisers & officers), *Metro High School* (basketball court, school bus & students), *Asterion Mall & Night Market*, *Apex Fuel 24/7*, *Metro Fire Dept* (fire truck), *Riverfront Ferris Wheel* (rotating), and *Grand Railway Station* (moving 5-car commuter train).
+  - **Curved River & Bridges**: Grand S-curved river with seamless C1 bridge joins, vertical jump & river landing physics, and solid perimeter boundary walls.
+- **Streaming Traffic & Rain-Aware Pedestrians**: Up to 52 traffic vehicles (Sedan, SUV, Coupe, Taxi, Delivery Van, Police Cruiser with flashing lightbar) streamed near the player with headlight cones and brake lights, plus up to 84 sidewalk pedestrians carrying umbrellas during rain.
+- **Driving Physics, Audio & Weather**: Pacejka-inspired slip curve, dynamic weight transfer, 6-speed shifts with hysteresis & exhaust pops, two-stage **Overdrive Nitro (`Shift`)**, **Near-Miss / Air Time / Drift Skill Chains (`×1`–`×5`)**, Forza-style curved SVG tachometer, speed lines, GPU-animated speed-reactive rain + splash rings, *Sunset Horizon* & *Midnight Storm* (with lightning + thunder), unique per-car Web Audio engine voices, and 5 camera modes (`C`) + look-behind (`B`).
 
 ---
 
@@ -31,10 +28,12 @@ All 3D vehicles, city districts, roads, bridges, waterfall, shaders, weather eff
 | `A` / `Arrow Left` | Steer Left |
 | `D` / `Arrow Right` | Steer Right |
 | `Space` | Handbrake / Drift |
-| `C` | Cycle Camera (4 Views) |
-| `R` | Reset Vehicle |
+| `Shift` / `N` | Nitro / Overdrive Boost |
+| `C` | Cycle Camera (5 Views) |
+| `B` | Look Behind |
+| `R` | Reset to Nearest Road |
 | `M` | Toggle Mini-Map |
-| `V` | Cycle Weather |
+| `V` | Cycle Weather (5 Presets) |
 | `T` | Toggle Cinematic City Tour |
 | `Esc` | Pause / Main Menu |
 

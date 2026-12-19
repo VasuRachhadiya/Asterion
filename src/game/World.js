@@ -4,37 +4,38 @@ import { Weather } from '../environment/Weather.js';
 import { CollisionSystem } from '../systems/CollisionSystem.js';
 import { Car } from '../vehicles/Car.js';
 import { getCarSpec } from '../vehicles/CarSpecs.js';
-import { getGroundHeight } from '../city/CityLayout.js';
+import { MAJOR_ROADS_X, MAJOR_ROADS_Z, getGroundHeight } from '../city/CityLayout.js';
 
 const TIME_TRIAL_POINTS = [
   { x: 0, z: -100 },
-  { x: -300, z: -100 },  // Across Midtown Suspension Bridge into West Harbor
+  { x: -300, z: -100 },  // Midtown Suspension Bridge -> West Harbor
   { x: -300, z: 300 },   // Industrial South
-  { x: 0, z: 300 },      // Across South Arch Bridge into Brooklyn
-  { x: 400, z: 300 },    // Brooklyn Heights
-  { x: 600, z: 100 },    // East Riverfront / Park Edge
-  { x: 400, z: -300 },   // Midtown East
-  { x: 0, z: -300 }      // Midtown Core
+  { x: 0, z: 300 },      // South Bridge -> Brooklyn Heights
+  { x: 400, z: 300 },    // Fire Station / Brooklyn East
+  { x: 600, z: -100 },   // Grand Railway Station
+  { x: 400, z: -300 },   // Shopping Mall / Midtown East
+  { x: 0, z: -300 }      // Midtown Skyscrapers
 ];
 
 export class World {
-  constructor(scene) {
+  constructor(scene, renderer = null) {
     this.scene = scene;
     this.collisionSystem = new CollisionSystem();
     this.city = new CityGenerator(scene, this.collisionSystem);
-    this.weather = new Weather(scene, this.city.roads);
+    this.weather = new Weather(scene, this.city.roads, renderer);
 
     this.playerCar = null;
     this.spawnCar('asterion-apex', 0x00b8ff);
 
     // Time trial checkpoint beacon
-    const beaconGeo = new THREE.CylinderGeometry(4.5, 4.5, 16, 16, 1, true);
+    const beaconGeo = new THREE.CylinderGeometry(4.5, 4.5, 22, 16, 1, true);
     const beaconMat = new THREE.MeshBasicMaterial({
       color: 0x00f0ff,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.36,
       side: THREE.DoubleSide,
-      depthWrite: false
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
     });
     this.checkpointBeacon = new THREE.Mesh(beaconGeo, beaconMat);
     this.checkpointBeacon.visible = false;
@@ -59,13 +60,40 @@ export class World {
     this.playerCar = new Car(spec, paintHex);
     this.playerCar.physics.reset(prevState.x, prevState.z, prevState.heading);
     this.playerCar.physics.y = getGroundHeight(prevState.x, prevState.z);
-    this.playerCar.syncVisuals();
+    this.playerCar.syncVisuals(0.016);
     this.scene.add(this.playerCar.mesh);
   }
 
-  resetPlayerCar() {
-    this.playerCar.physics.reset(0, -100, -Math.PI / 2);
-    this.playerCar.syncVisuals();
+  /**
+   * Smart road reset: snaps the player cleanly onto the nearest avenue facing straight down the road!
+   */
+  resetPlayerCar(toOrigin = false) {
+    if (toOrigin) {
+      this.playerCar.physics.reset(0, -100, -Math.PI / 2);
+      this.playerCar.syncVisuals(0.016);
+      return;
+    }
+    const px = this.playerCar.physics.x;
+    const pz = this.playerCar.physics.z;
+    let bestX = MAJOR_ROADS_X[0];
+    let minDx = Infinity;
+    for (const rx of MAJOR_ROADS_X) {
+      const d = Math.abs(px - rx);
+      if (d < minDx) { minDx = d; bestX = rx; }
+    }
+    let bestZ = MAJOR_ROADS_Z[0];
+    let minDz = Infinity;
+    for (const rz of MAJOR_ROADS_Z) {
+      const d = Math.abs(pz - rz);
+      if (d < minDz) { minDz = d; bestZ = rz; }
+    }
+    if (minDx < minDz) {
+      this.playerCar.physics.reset(bestX, Math.max(-680, Math.min(680, pz)), 0);
+    } else {
+      this.playerCar.physics.reset(Math.max(-680, Math.min(680, px)), bestZ, Math.PI / 2);
+    }
+    this.playerCar.physics.y = getGroundHeight(this.playerCar.physics.x, this.playerCar.physics.z);
+    this.playerCar.syncVisuals(0.016);
   }
 
   getActiveCheckpoint(mode) {
@@ -75,7 +103,7 @@ export class World {
     }
     const pt = TIME_TRIAL_POINTS[this.checkpointIndex % TIME_TRIAL_POINTS.length];
     this.checkpointBeacon.visible = true;
-    this.checkpointBeacon.position.set(pt.x, 8, pt.z);
+    this.checkpointBeacon.position.set(pt.x, 11, pt.z);
     return pt;
   }
 
@@ -83,8 +111,9 @@ export class World {
     const pt = TIME_TRIAL_POINTS[this.checkpointIndex % TIME_TRIAL_POINTS.length];
     const dx = this.playerCar.physics.x - pt.x;
     const dz = this.playerCar.physics.z - pt.z;
-    if (dx * dx + dz * dz < 64) {
+    if (dx * dx + dz * dz < 81) {
       this.checkpointIndex = (this.checkpointIndex + 1) % TIME_TRIAL_POINTS.length;
+      this.playerCar.physics.triggerCallout('CHECKPOINT! +500', '#22d3ee', 500, true);
       return true;
     }
     return false;
@@ -96,11 +125,15 @@ export class World {
   }
 
   update(dt, time, inputControl) {
-    this.playerCar.physics.update(dt, inputControl, getGroundHeight);
+    const gripMul = this.weather.getSurfaceGripMultiplier();
+    this.playerCar.physics.update(dt, inputControl, getGroundHeight, gripMul);
     this.collisionSystem.resolve(this.playerCar, this.city.traffic.vehicles);
-    this.playerCar.syncVisuals();
+    this.playerCar.physics.checkNearMisses(this.city.traffic.vehicles, time);
+    this.playerCar.syncVisuals(dt);
 
-    this.city.update(dt, time, this.playerCar);
-    this.weather.update(dt, time, this.playerCar.physics.x, this.playerCar.physics.z);
+    const p = this.playerCar.physics;
+    const isRaining = this.weather.getRainIntensity() > 0.05 && !this.weather.isBasicComparison;
+    this.city.update(dt, time, this.playerCar, isRaining);
+    this.weather.update(dt, time, p.x, p.z, p.vx, p.vz);
   }
 }
