@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   MAJOR_ROADS_X,
   MAJOR_ROADS_Z,
@@ -6,30 +7,93 @@ import {
   BRIDGE_HALF_SPAN,
   WORLD_HALF_SIZE,
   getRiverCenterX,
+  getRiverHalfWidth,
   getGroundHeight,
   getIntersectionLight
 } from './CityLayout.js';
 
-const TRAFFIC_COLORS = [0x1e3a8a, 0x991b1b, 0x334155, 0x0f766e, 0x64748b, 0xdbeafe, 0x7c2d12, 0x1e293b];
+// Rich realistic automotive metallic paint palette
+const TRAFFIC_COLORS = [
+  0xdbeafe, // Pearl Ice White
+  0x1e293b, // Obsidian Metallic
+  0x991b1b, // Corsa Deep Crimson
+  0x1e3a8a, // Sapphire Blue
+  0x475569, // Gunmetal Graphite
+  0x065f46, // British Racing Emerald
+  0x94a3b8, // Liquid Silver
+  0x7c2d12, // Burnt Copper Bronze
+  0x0f766e, // Deep Teal Metallic
+  0x3f3f46, // Charcoal Titanium
+  0x2563eb, // Electric Cobalt
+  0x78350f  // Espresso Bronze
+];
 
-function createCappedLoftedGeo(stations) {
-  const ringPts = 8;
+const RECYCLE_DIST = 480; // Safely beyond camera.far (400m) & fog so cars NEVER pop out on screen!
+
+function mergeParts(rawGeos) {
+  const normalized = rawGeos.map((g) => {
+    const ni = g.index ? g.toNonIndexed() : g.clone();
+    ni.deleteAttribute('uv');
+    ni.deleteAttribute('color');
+    if (!ni.attributes.normal) ni.computeVertexNormals();
+    return ni;
+  });
+  const merged = mergeGeometries(normalized, false);
+  merged.computeVertexNormals();
+  return merged;
+}
+
+function subdivideStations(stations, stepsBetween = 1) {
+  if (stepsBetween <= 0) return stations;
+  const out = [];
+  const keys = Object.keys(stations[0]);
+  for (let i = 0; i < stations.length - 1; i++) {
+    const a = stations[i];
+    const b = stations[i + 1];
+    out.push(a);
+    for (let s = 1; s <= stepsBetween; s++) {
+      const tRaw = s / (stepsBetween + 1);
+      const t = 0.5 - 0.5 * Math.cos(Math.PI * tRaw);
+      const st = {};
+      for (const k of keys) {
+        st[k] = k === 'z' ? a.z + (b.z - a.z) * tRaw : (a[k] ?? 0) + ((b[k] ?? 0) - (a[k] ?? 0)) * t;
+      }
+      out.push(st);
+    }
+  }
+  out.push(stations[stations.length - 1]);
+  return out;
+}
+
+/**
+ * Closed 15-point smooth rounded cross-section loft with outward-verified normals.
+ */
+function buildSmoothTrafficLoft(rawStations, stepsBetween = 1) {
+  const stations = subdivideStations(rawStations, stepsBetween);
+  const ringPts = 15;
   const positions = [];
   const indices = [];
+
   for (let i = 0; i < stations.length; i++) {
     const st = stations[i];
-    const pts = [
-      [-st.wBot, st.botY, st.z],
-      [st.wBot, st.botY, st.z],
-      [st.wMid, st.midY, st.z],
-      [st.wTop, st.topY, st.z],
-      [0, st.topY + 0.04, st.z],
-      [-st.wTop, st.topY, st.z],
-      [-st.wMid, st.midY, st.z],
-      [-st.wBot, st.botY, st.z]
+    const z = st.z;
+    const crown = st.crown ?? 0.03;
+    const shY = st.midY + (st.topY - st.midY) * 0.56;
+    const wSh = st.wMid * 0.96 + st.wTop * 0.04;
+    const rightHalf = [
+      [0, st.botY],
+      [st.wBot * 0.68, st.botY + 0.008],
+      [st.wBot, st.botY + 0.04],
+      [st.wMid, st.midY],
+      [wSh, shY],
+      [st.wTop * 1.04, st.topY - (st.topY - shY) * 0.28],
+      [st.wTop, st.topY],
+      [0, st.topY + crown]
     ];
-    for (const p of pts) positions.push(p[0], p[1], p[2]);
+    for (let j = 0; j < rightHalf.length; j++) positions.push(rightHalf[j][0], rightHalf[j][1], z);
+    for (let j = rightHalf.length - 2; j >= 0; j--) positions.push(-rightHalf[j][0], rightHalf[j][1], z);
   }
+
   for (let i = 0; i < stations.length - 1; i++) {
     const rowA = i * ringPts;
     const rowB = (i + 1) * ringPts;
@@ -37,6 +101,7 @@ function createCappedLoftedGeo(stations) {
       indices.push(rowA + j, rowA + j + 1, rowB + j + 1, rowA + j, rowB + j + 1, rowB + j);
     }
   }
+
   const rC = positions.length / 3;
   const s0 = stations[0];
   positions.push(0, (s0.botY + s0.topY) * 0.5, s0.z);
@@ -44,9 +109,9 @@ function createCappedLoftedGeo(stations) {
 
   const fC = positions.length / 3;
   const sN = stations[stations.length - 1];
-  const bN = (stations.length - 1) * ringPts;
+  const baseN = (stations.length - 1) * ringPts;
   positions.push(0, (sN.botY + sN.topY) * 0.5, sN.z);
-  for (let j = 0; j < ringPts - 1; j++) indices.push(fC, bN + j, bN + j + 1);
+  for (let j = 0; j < ringPts - 1; j++) indices.push(fC, baseN + j, baseN + j + 1);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -55,14 +120,254 @@ function createCappedLoftedGeo(stations) {
   return geo;
 }
 
+function makeBox(w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  if (rx) g.rotateX(rx);
+  if (ry) g.rotateY(ry);
+  if (rz) g.rotateZ(rz);
+  g.translate(x, y, z);
+  return g;
+}
+
+function makePillar(p1, p2, radius) {
+  const curve = new THREE.LineCurve3(new THREE.Vector3(...p1), new THREE.Vector3(...p2));
+  return new THREE.TubeGeometry(curve, 1, radius, 5, false);
+}
+
+function makeArch(x, y, z, archR, tube) {
+  const g = new THREE.TorusGeometry(archR, tube, 6, 14, Math.PI * 1.04);
+  g.rotateY(Math.PI / 2);
+  g.rotateX(-0.02);
+  g.translate(x, y, z);
+  return g;
+}
+
+function buildVariantAssets(variant) {
+  const isVan = variant === 'van';
+  const isSUV = variant === 'suv';
+  const isSport = variant === 'sport';
+  const isCoupe = variant === 'coupe';
+  const isMuscle = variant === 'muscle';
+  const isPolice = variant === 'police';
+
+  const wZ = isVan ? 1.50 : isSUV ? 1.44 : 1.34;
+  const wheelR = isSUV ? 0.39 : isVan ? 0.35 : 0.33;
+  const wheelW = isSUV ? 0.28 : 0.25;
+  const trackX = isSUV ? 0.96 : isVan ? 0.92 : isSport ? 0.96 : 0.91;
+
+  let bodyStations, cabinStations, roofY, roofZ, roofW, roofL, hlY, hlZ, tlY, tlZ, frontW, rearZ;
+  if (isVan) {
+    bodyStations = [
+      { z: -2.44, botY: 0.30, wBot: 0.86, midY: 0.98, wMid: 0.98, topY: 1.88, wTop: 0.88, crown: 0.04 },
+      { z: -1.80, botY: 0.26, wBot: 0.92, midY: 1.02, wMid: 1.00, topY: 1.94, wTop: 0.90, crown: 0.04 },
+      { z: 0.72,  botY: 0.26, wBot: 0.92, midY: 1.02, wMid: 1.00, topY: 1.92, wTop: 0.88, crown: 0.04 },
+      { z: 1.42,  botY: 0.26, wBot: 0.91, midY: 0.86, wMid: 0.97, topY: 1.18, wTop: 0.84, crown: 0.03 },
+      { z: 2.18,  botY: 0.28, wBot: 0.85, midY: 0.68, wMid: 0.91, topY: 0.84, wTop: 0.76, crown: 0.025 },
+      { z: 2.38,  botY: 0.32, wBot: 0.74, midY: 0.56, wMid: 0.78, topY: 0.64, wTop: 0.64, crown: 0.015 }
+    ];
+    cabinStations = [
+      { z: -1.55, botY: 1.12, wBot: 0.91, midY: 1.42, wMid: 0.89, topY: 1.72, wTop: 0.84, crown: 0.02 },
+      { z: 0.75,  botY: 1.12, wBot: 0.91, midY: 1.44, wMid: 0.89, topY: 1.74, wTop: 0.83, crown: 0.02 },
+      { z: 1.38,  botY: 1.08, wBot: 0.87, midY: 1.16, wMid: 0.85, topY: 1.22, wTop: 0.80, crown: 0.01 }
+    ];
+    roofY = 1.93; roofZ = -0.5; roofW = 1.56; roofL = 2.6;
+    hlY = 0.70; hlZ = 2.33; tlY = 0.94; tlZ = -2.44; frontW = 1.44; rearZ = -2.42;
+  } else if (isSUV) {
+    bodyStations = [
+      { z: -2.26, botY: 0.34, wBot: 0.84, midY: 0.76, wMid: 0.96, topY: 0.98, wTop: 0.82, crown: 0.03 },
+      { z: -1.46, botY: 0.26, wBot: 0.96, midY: 0.80, wMid: 1.06, topY: 1.02, wTop: 0.89, crown: 0.035 },
+      { z: 0.00,  botY: 0.26, wBot: 0.94, midY: 0.78, wMid: 1.00, topY: 0.99, wTop: 0.88, crown: 0.03 },
+      { z: 1.44,  botY: 0.26, wBot: 0.96, midY: 0.78, wMid: 1.06, topY: 0.92, wTop: 0.86, crown: 0.04 },
+      { z: 2.08,  botY: 0.28, wBot: 0.88, midY: 0.66, wMid: 0.94, topY: 0.77, wTop: 0.78, crown: 0.03 },
+      { z: 2.28,  botY: 0.34, wBot: 0.74, midY: 0.54, wMid: 0.78, topY: 0.60, wTop: 0.64, crown: 0.015 }
+    ];
+    cabinStations = [
+      { z: -1.96, botY: 0.96, wBot: 0.84, midY: 1.24, wMid: 0.78, topY: 1.48, wTop: 0.64, crown: 0.035 },
+      { z: -1.06, botY: 0.98, wBot: 0.87, midY: 1.28, wMid: 0.80, topY: 1.56, wTop: 0.66, crown: 0.04 },
+      { z: 0.25,  botY: 0.96, wBot: 0.86, midY: 1.26, wMid: 0.78, topY: 1.52, wTop: 0.64, crown: 0.035 },
+      { z: 1.12,  botY: 0.94, wBot: 0.82, midY: 0.98, wMid: 0.80, topY: 1.02, wTop: 0.72, crown: 0.02 }
+    ];
+    roofY = 1.56; roofZ = -0.52; roofW = 1.22; roofL = 1.72;
+    hlY = 0.66; hlZ = 2.24; tlY = 0.86; tlZ = -2.26; frontW = 1.38; rearZ = -2.24;
+  } else if (isSport) {
+    bodyStations = [
+      { z: -2.24, botY: 0.26, wBot: 0.78, midY: 0.52, wMid: 0.90, topY: 0.66, wTop: 0.76, crown: 0.02 },
+      { z: -1.36, botY: 0.19, wBot: 0.93, midY: 0.58, wMid: 1.05, topY: 0.72, wTop: 0.86, crown: 0.04 },
+      { z: 0.00,  botY: 0.18, wBot: 0.88, midY: 0.51, wMid: 0.92, topY: 0.66, wTop: 0.81, crown: 0.02 },
+      { z: 1.38,  botY: 0.19, wBot: 0.91, midY: 0.54, wMid: 1.02, topY: 0.57, wTop: 0.80, crown: 0.03 },
+      { z: 1.98,  botY: 0.20, wBot: 0.83, midY: 0.43, wMid: 0.89, topY: 0.45, wTop: 0.70, crown: 0.02 },
+      { z: 2.26,  botY: 0.22, wBot: 0.70, midY: 0.34, wMid: 0.74, topY: 0.37, wTop: 0.56, crown: 0.015 }
+    ];
+    cabinStations = [
+      { z: -1.52, botY: 0.66, wBot: 0.78, midY: 0.74, wMid: 0.74, topY: 0.77, wTop: 0.60, crown: 0.02 },
+      { z: -0.78, botY: 0.67, wBot: 0.80, midY: 0.90, wMid: 0.69, topY: 1.06, wTop: 0.52, crown: 0.04 },
+      { z: 0.12,  botY: 0.64, wBot: 0.79, midY: 0.88, wMid: 0.66, topY: 1.05, wTop: 0.50, crown: 0.035 },
+      { z: 0.94,  botY: 0.61, wBot: 0.76, midY: 0.65, wMid: 0.73, topY: 0.67, wTop: 0.60, crown: 0.02 }
+    ];
+    roofY = 1.07; roofZ = -0.32; roofW = 0.98; roofL = 0.92;
+    hlY = 0.40; hlZ = 2.21; tlY = 0.56; tlZ = -2.23; frontW = 1.24; rearZ = -2.22;
+  } else {
+    // sedan, taxi, police, coupe, muscle
+    const low = isCoupe || isMuscle;
+    const roofH = isCoupe ? 1.20 : isMuscle ? 1.24 : 1.36;
+    const beltY = low ? 0.72 : 0.78;
+    bodyStations = [
+      { z: -2.22, botY: 0.28, wBot: 0.78, midY: 0.62, wMid: 0.88, topY: beltY, wTop: 0.78, crown: 0.025 },
+      { z: -1.36, botY: 0.22, wBot: 0.91, midY: 0.66, wMid: isMuscle ? 1.02 : 0.97, topY: beltY + 0.05, wTop: 0.84, crown: 0.035 },
+      { z: 0.00,  botY: 0.21, wBot: 0.90, midY: 0.64, wMid: 0.94, topY: beltY, wTop: 0.82, crown: 0.025 },
+      { z: 1.36,  botY: 0.22, wBot: 0.91, midY: 0.64, wMid: isMuscle ? 1.00 : 0.97, topY: beltY - 0.04, wTop: 0.82, crown: 0.035 },
+      { z: 1.98,  botY: 0.23, wBot: 0.83, midY: 0.50, wMid: 0.88, topY: beltY - 0.16, wTop: 0.72, crown: 0.025 },
+      { z: 2.24,  botY: 0.26, wBot: 0.68, midY: 0.40, wMid: 0.72, topY: beltY - 0.26, wTop: 0.58, crown: 0.015 }
+    ];
+    cabinStations = [
+      { z: isCoupe ? -1.68 : -1.52, botY: beltY, wBot: 0.79, midY: beltY + 0.14, wMid: 0.72, topY: beltY + 0.22, wTop: 0.60, crown: 0.02 },
+      { z: -0.92, botY: beltY + 0.02, wBot: 0.81, midY: roofH - 0.18, wMid: 0.70, topY: roofH, wTop: 0.58, crown: 0.04 },
+      { z: 0.16,  botY: beltY, wBot: 0.81, midY: roofH - 0.20, wMid: 0.69, topY: roofH, wTop: 0.57, crown: 0.04 },
+      { z: 0.94,  botY: beltY - 0.04, wBot: 0.78, midY: beltY + 0.02, wMid: 0.75, topY: beltY + 0.04, wTop: 0.66, crown: 0.02 }
+    ];
+    roofY = roofH + 0.01; roofZ = -0.34; roofW = 1.12; roofL = isCoupe ? 0.96 : 1.18;
+    hlY = low ? 0.48 : 0.54; hlZ = 2.19; tlY = low ? 0.64 : 0.70; tlZ = -2.21; frontW = 1.24; rearZ = -2.19;
+  }
+
+  // Merge all dark trim (wheel wells, skirts, splitter, grille, diffuser, pillars, spoilers, mirrors stems, bull-bar)
+  const trimParts = [
+    makeBox(trackX * 2.02, wheelR * 1.15, wheelR * 2.25, 0, wheelR * 1.05, wZ),
+    makeBox(trackX * 2.02, wheelR * 1.15, wheelR * 2.25, 0, wheelR * 1.05, -wZ),
+    makeBox(trackX * 2.02, 0.06, wZ * 2.1, 0, isSUV ? 0.25 : 0.20, 0),
+    makeBox(frontW + 0.28, 0.05, 0.26, 0, isSUV ? 0.30 : 0.21, hlZ - 0.02),
+    makeBox(frontW - 0.16, isSUV ? 0.22 : 0.14, 0.06, 0, isSUV ? 0.48 : 0.32, hlZ + 0.04),
+    makeBox(frontW + 0.18, 0.15, 0.12, 0, isSUV ? 0.32 : 0.24, rearZ - 0.02)
+  ];
+
+  // Semicircular wheel-arch fender flares
+  for (const side of [-1, 1]) {
+    trimParts.push(makeArch(side * (trackX + 0.04), wheelR * 0.88, wZ, wheelR + 0.05, isSUV ? 0.055 : 0.036));
+    trimParts.push(makeArch(side * (trackX + 0.04), wheelR * 0.88, -wZ, wheelR + 0.05, isSUV ? 0.055 : 0.036));
+    // Mirror stalks
+    const my = isVan ? 1.14 : isSUV ? 1.04 : isSport ? 0.68 : 0.78;
+    const mz = isVan ? 1.15 : isSUV ? 0.65 : 0.48;
+    trimParts.push(makeBox(0.16, 0.03, 0.045, side * (trackX - 0.02), my, mz));
+    // A/B/C pillars wrapping tinted glass greenhouse
+    trimParts.push(makePillar([side * 0.76, isSUV ? 0.96 : isVan ? 1.12 : 0.72, isVan ? 1.38 : 0.94], [side * (roofW * 0.5), roofY - 0.02, roofZ + roofL * 0.48], 0.026));
+    trimParts.push(makePillar([side * 0.76, isSUV ? 0.98 : isVan ? 1.12 : 0.74, roofZ - roofL * 0.46], [side * (roofW * 0.5), roofY - 0.02, roofZ - roofL * 0.48], 0.032));
+  }
+
+  // Sport rear wing / Police tactical push-bar
+  if (isSport) {
+    trimParts.push(makeBox(1.76, 0.04, 0.24, 0, 0.93, -2.04, 0.12));
+    trimParts.push(makePillar([-0.44, 0.68, -1.96], [-0.44, 0.93, -2.04], 0.02));
+    trimParts.push(makePillar([0.44, 0.68, -1.96], [0.44, 0.93, -2.04], 0.02));
+  } else if (isSUV) {
+    trimParts.push(makeBox(1.32, 0.06, 0.28, 0, 1.50, -1.96));
+    trimParts.push(makeBox(0.05, 0.06, 1.65, -0.58, 1.61, -0.52));
+    trimParts.push(makeBox(0.05, 0.06, 1.65, 0.58, 1.61, -0.52));
+  } else if (isPolice) {
+    // Front tactical bull push-bar bumper
+    trimParts.push(makeBox(1.12, 0.055, 0.08, 0, 0.46, hlZ + 0.12));
+    trimParts.push(makeBox(1.06, 0.055, 0.08, 0, 0.30, hlZ + 0.12));
+    trimParts.push(makeBox(0.07, 0.36, 0.12, -0.34, 0.38, hlZ + 0.10));
+    trimParts.push(makeBox(0.07, 0.36, 0.12, 0.34, 0.38, hlZ + 0.10));
+    // Lightbar base mount
+    trimParts.push(makeBox(1.06, 0.06, 0.22, 0, roofY + 0.04, -0.25));
+  }
+
+  // Paint-matched details merged into body (roof cap, mirror caps, muscle/coupe ducktail)
+  const paintParts = [
+    buildSmoothTrafficLoft(bodyStations, 1),
+    makeBox(roofW, 0.045, roofL, 0, roofY, roofZ)
+  ];
+  for (const side of [-1, 1]) {
+    const my = isVan ? 1.16 : isSUV ? 1.07 : isSport ? 0.70 : 0.80;
+    const mz = isVan ? 1.13 : isSUV ? 0.63 : 0.46;
+    const cap = new THREE.SphereGeometry(0.075, 8, 6);
+    cap.scale(1.18, 0.56, 0.82);
+    cap.translate(side * (trackX + 0.08), my, mz);
+    paintParts.push(cap);
+  }
+  if (isCoupe || isMuscle) {
+    paintParts.push(makeBox(1.54, 0.07, 0.22, 0, tlY + 0.11, rearZ + 0.06, 0.26));
+  }
+
+  // Merged dual LED headlights + DRL accent strips
+  const hlParts = [];
+  for (const side of [-1, 1]) {
+    hlParts.push(makeBox(isSUV || isVan ? 0.34 : 0.38, isSport ? 0.048 : 0.068, 0.08, side * (isSport ? 0.54 : 0.58), hlY, hlZ, 0.14, side * -0.22));
+  }
+
+  // Merged metallic exhaust tips
+  const exParts = [];
+  const exOffsets = isSport ? [-0.52, -0.36, 0.36, 0.52] : [-0.48, 0.48];
+  for (const ex of exOffsets) {
+    const tip = new THREE.CylinderGeometry(0.048, 0.048, 0.14, 8);
+    tip.rotateX(Math.PI / 2);
+    tip.translate(ex, isSUV ? 0.31 : 0.24, rearZ - 0.06);
+    exParts.push(tip);
+  }
+
+  // Merged realistic wheel rim + 5 twin-spokes + steel brake disc (only 2 meshes per wheel!)
+  const rimParts = [];
+  const barrel = new THREE.CylinderGeometry(wheelR * 0.69, wheelR * 0.69, wheelW - 0.03, 16, 1, true);
+  barrel.rotateZ(Math.PI / 2);
+  rimParts.push(barrel);
+  const hub = new THREE.CylinderGeometry(wheelR * 0.18, wheelR * 0.18, wheelW * 0.94, 10);
+  hub.rotateZ(Math.PI / 2);
+  rimParts.push(hub);
+  for (const sideX of [-wheelW * 0.44, wheelW * 0.44]) {
+    const lip = new THREE.TorusGeometry(wheelR * 0.68, 0.016, 6, 18);
+    lip.rotateY(Math.PI / 2);
+    lip.translate(sideX, 0, 0);
+    rimParts.push(lip);
+    for (let s = 0; s < 5; s++) {
+      const a = (s * Math.PI * 2) / 5;
+      const spoke = new THREE.BoxGeometry(0.02, wheelR * 1.24, 0.032);
+      spoke.rotateX(a);
+      spoke.translate(sideX * 0.95, 0, 0);
+      rimParts.push(spoke);
+    }
+  }
+
+  // Rounded-shoulder Lathe tire profile
+  const hw = wheelW * 0.5;
+  const tirePts = [
+    new THREE.Vector2(wheelR * 0.69, -hw + 0.016),
+    new THREE.Vector2(wheelR * 0.85, -hw),
+    new THREE.Vector2(wheelR, -hw * 0.72),
+    new THREE.Vector2(wheelR, hw * 0.72),
+    new THREE.Vector2(wheelR * 0.85, hw),
+    new THREE.Vector2(wheelR * 0.69, hw - 0.016),
+    new THREE.Vector2(wheelR * 0.69, -hw + 0.016)
+  ];
+  const tireGeo = new THREE.LatheGeometry(tirePts, 18);
+  tireGeo.rotateZ(Math.PI / 2);
+  tireGeo.computeVertexNormals();
+
+  return {
+    bodyGeo: mergeParts(paintParts),
+    cabinGeo: buildSmoothTrafficLoft(cabinStations, 1),
+    trimGeo: mergeParts(trimParts),
+    hlGeo: mergeParts(hlParts),
+    exGeo: mergeParts(exParts),
+    tlGeo: new THREE.BoxGeometry(frontW + 0.14, isSUV || isVan ? 0.07 : 0.055, 0.08),
+    tireGeo,
+    rimGeo: mergeParts(rimParts),
+    wZ,
+    wheelR,
+    trackX,
+    hlZ,
+    tlY,
+    tlZ,
+    roofY
+  };
+}
+
 function createHeadlightGlowTexture() {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 128;
   const ctx = c.getContext('2d');
   const g = ctx.createLinearGradient(0, 128, 0, 0);
-  g.addColorStop(0, 'rgba(230, 246, 255, 0.42)');
-  g.addColorStop(0.5, 'rgba(180, 224, 255, 0.14)');
+  g.addColorStop(0, 'rgba(235, 248, 255, 0.36)');
+  g.addColorStop(0.55, 'rgba(180, 224, 255, 0.10)');
   g.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = g;
   ctx.beginPath();
@@ -73,37 +378,6 @@ function createHeadlightGlowTexture() {
   ctx.closePath();
   ctx.fill();
   return new THREE.CanvasTexture(c);
-}
-
-function createTrafficBodyGeo(variant) {
-  if (variant === 'van') {
-    return createCappedLoftedGeo([
-      { z: -2.45, botY: 0.28, wBot: 0.90, midY: 1.05, wMid: 0.96, topY: 1.92, wTop: 0.90 },
-      { z: 0.95,  botY: 0.26, wBot: 0.92, midY: 1.05, wMid: 0.96, topY: 1.92, wTop: 0.90 },
-      { z: 1.55,  botY: 0.26, wBot: 0.90, midY: 0.85, wMid: 0.94, topY: 1.08, wTop: 0.84 },
-      { z: 2.30,  botY: 0.28, wBot: 0.82, midY: 0.65, wMid: 0.86, topY: 0.72, wTop: 0.72 }
-    ]);
-  }
-  if (variant === 'suv') {
-    return createCappedLoftedGeo([
-      { z: -2.18, botY: 0.30, wBot: 0.82, midY: 0.82, wMid: 0.92, topY: 1.50, wTop: 0.74 },
-      { z: -1.65, botY: 0.26, wBot: 0.90, midY: 0.86, wMid: 0.96, topY: 1.58, wTop: 0.76 },
-      { z: 0.45,  botY: 0.26, wBot: 0.90, midY: 0.86, wMid: 0.96, topY: 1.56, wTop: 0.74 },
-      { z: 1.15,  botY: 0.26, wBot: 0.90, midY: 0.82, wMid: 0.94, topY: 0.96, wTop: 0.82 },
-      { z: 2.08,  botY: 0.28, wBot: 0.82, midY: 0.66, wMid: 0.86, topY: 0.74, wTop: 0.70 },
-      { z: 2.24,  botY: 0.32, wBot: 0.70, midY: 0.52, wMid: 0.74, topY: 0.56, wTop: 0.58 }
-    ]);
-  }
-  const roofH = variant === 'coupe' ? 1.24 : 1.34;
-  return createCappedLoftedGeo([
-    { z: -2.20, botY: 0.26, wBot: 0.78, midY: 0.68, wMid: 0.88, topY: 0.78, wTop: 0.76 },
-    { z: -1.65, botY: 0.22, wBot: 0.88, midY: 0.72, wMid: 0.94, topY: 0.84, wTop: 0.80 },
-    { z: -1.05, botY: 0.21, wBot: 0.88, midY: 0.74, wMid: 0.92, topY: roofH, wTop: 0.64 },
-    { z: 0.28,  botY: 0.21, wBot: 0.88, midY: 0.72, wMid: 0.92, topY: roofH, wTop: 0.62 },
-    { z: 0.98,  botY: 0.21, wBot: 0.88, midY: 0.68, wMid: 0.92, topY: 0.76, wTop: 0.78 },
-    { z: 2.04,  botY: 0.22, wBot: 0.80, midY: 0.52, wMid: 0.84, topY: 0.56, wTop: 0.68 },
-    { z: 2.24,  botY: 0.26, wBot: 0.68, midY: 0.40, wMid: 0.72, topY: 0.42, wTop: 0.56 }
-  ]);
 }
 
 export class Traffic {
@@ -123,28 +397,19 @@ export class Traffic {
   }
 
   _initPool() {
-    const bodyGeos = {
-      sedan: createTrafficBodyGeo('sedan'),
-      suv: createTrafficBodyGeo('suv'),
-      coupe: createTrafficBodyGeo('coupe'),
-      van: createTrafficBodyGeo('van'),
-      taxi: createTrafficBodyGeo('sedan'),
-      police: createTrafficBodyGeo('sedan')
-    };
+    const variantNames = ['sedan', 'suv', 'coupe', 'sport', 'muscle', 'van', 'taxi', 'police'];
+    const assets = {};
+    for (const name of variantNames) assets[name] = buildVariantAssets(name);
 
-    const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 14);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const rimGeo = new THREE.CylinderGeometry(0.20, 0.20, 0.25, 10);
-    rimGeo.rotateZ(Math.PI / 2);
-
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x060b14, roughness: 0.06, metalness: 0.4 });
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x131518, roughness: 0.88 });
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.2 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x050b16, roughness: 0.05, metalness: 0.65 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x11151e, roughness: 0.55, metalness: 0.35 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.88 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xd8dfe8, metalness: 0.90, roughness: 0.18 });
     const hlMat = new THREE.MeshBasicMaterial({ color: 0xf4faff });
-    const hlGeo = new THREE.BoxGeometry(0.34, 0.09, 0.08);
-    const tlGeo = new THREE.BoxGeometry(1.56, 0.075, 0.08);
+    const policeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.55, roughness: 0.25 });
+
     const coneTex = createHeadlightGlowTexture();
-    const coneGeo = new THREE.PlaneGeometry(3.2, 10.5);
+    const coneGeo = new THREE.PlaneGeometry(3.2, 11.0);
     coneGeo.rotateX(-Math.PI / 2);
     const coneMat = new THREE.MeshBasicMaterial({
       map: coneTex,
@@ -153,80 +418,90 @@ export class Traffic {
       blending: THREE.AdditiveBlending
     });
 
-    const variants = ['sedan', 'suv', 'coupe', 'taxi', 'van', 'police', 'sedan', 'police'];
+    // Mixed fleet: balanced police cruisers (~25% -> plenty for 5-star chases!) + rich civilian variety
+    const spawnOrder = ['sedan', 'suv', 'coupe', 'taxi', 'police', 'sport', 'muscle', 'police', 'van', 'sedan', 'suv', 'police'];
     const poolSize = 52;
 
     for (let i = 0; i < poolSize; i++) {
-      const variant = variants[i % variants.length];
+      const variant = spawnOrder[i % spawnOrder.length];
       const isPolice = variant === 'police';
+      const a = assets[variant];
       const car = new THREE.Group();
-      const baseColor = variant === 'taxi' ? 0xfacc15 : isPolice ? 0x0f172a : variant === 'van' ? 0xe2e8f0 : TRAFFIC_COLORS[i % TRAFFIC_COLORS.length];
+
+      const baseColor = variant === 'taxi'
+        ? 0xfacc15
+        : isPolice
+          ? 0x0f172a
+          : variant === 'van'
+            ? 0xe2e8f0
+            : variant === 'sport'
+              ? [0xdc2626, 0x0284c7, 0xf97316, 0x10b981][i % 4]
+              : TRAFFIC_COLORS[i % TRAFFIC_COLORS.length];
 
       const bodyMat = new THREE.MeshStandardMaterial({
         color: baseColor,
-        metalness: variant === 'van' ? 0.35 : 0.72,
-        roughness: variant === 'van' ? 0.42 : 0.22
+        metalness: variant === 'van' ? 0.35 : 0.78,
+        roughness: variant === 'van' ? 0.38 : 0.18
       });
-      car.add(new THREE.Mesh(bodyGeos[variant], bodyMat));
 
-      const wsGeo = new THREE.BoxGeometry(variant === 'van' ? 1.72 : 1.38, 0.36, variant === 'van' ? 0.9 : 1.35);
-      const ws = new THREE.Mesh(wsGeo, glassMat);
-      ws.position.set(0, variant === 'van' ? 1.38 : variant === 'suv' ? 1.24 : 1.06, variant === 'van' ? 1.0 : -0.35);
-      car.add(ws);
+      car.add(new THREE.Mesh(a.bodyGeo, bodyMat));
+      car.add(new THREE.Mesh(a.cabinGeo, glassMat));
+      car.add(new THREE.Mesh(a.trimGeo, trimMat));
+      car.add(new THREE.Mesh(a.hlGeo, hlMat));
+      car.add(new THREE.Mesh(a.exGeo, rimMat));
 
       if (variant === 'taxi') {
-        const taxiSign = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.20, 0.24), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
-        taxiSign.position.set(0, 1.48, -0.30);
+        const taxiSign = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 0.22), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+        taxiSign.position.set(0, a.roofY + 0.11, -0.30);
         car.add(taxiSign);
       }
 
-      // Flashing alert beacon for wanted red-light runners!
+      if (isPolice) {
+        // White tactical interceptor door stripe panels
+        const doorStripeGeo = new THREE.BoxGeometry(1.94, 0.28, 1.32);
+        const stripe = new THREE.Mesh(doorStripeGeo, policeWhiteMat);
+        stripe.position.set(0, 0.56, -0.05);
+        car.add(stripe);
+      }
+
+      // Flashing alert beacon for wanted red-light runners
       let alertLight = null;
       if (!isPolice) {
         alertLight = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff6b00 }));
-        alertLight.position.set(0, variant === 'van' ? 2.15 : variant === 'suv' ? 1.85 : 1.65, 0);
+        alertLight.position.set(0, a.roofY + 0.32, 0);
         alertLight.visible = false;
         car.add(alertLight);
       }
 
       let policeLights = null;
       if (isPolice) {
-        const red = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.15, 0.24), new THREE.MeshBasicMaterial({ color: 0xff1133 }));
-        red.position.set(-0.24, 1.46, -0.25);
+        const red = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.22), new THREE.MeshBasicMaterial({ color: 0xff1133 }));
+        red.position.set(-0.26, a.roofY + 0.12, -0.25);
         car.add(red);
-        const blue = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.15, 0.24), new THREE.MeshBasicMaterial({ color: 0x0088ff }));
-        blue.position.set(0.24, 1.46, -0.25);
+        const blue = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.22), new THREE.MeshBasicMaterial({ color: 0x0088ff }));
+        blue.position.set(0.26, a.roofY + 0.12, -0.25);
         car.add(blue);
         policeLights = { red, blue };
         this.flashBars.push(policeLights);
       }
 
       const wheels = [];
-      const wZ = variant === 'van' ? 1.48 : 1.34;
-      for (const [wx, wz] of [[-0.90, wZ], [0.90, wZ], [-0.90, -wZ], [0.90, -wZ]]) {
+      for (const [wx, wz] of [[-a.trackX, a.wZ], [a.trackX, a.wZ], [-a.trackX, -a.wZ], [a.trackX, -a.wZ]]) {
         const wGroup = new THREE.Group();
-        wGroup.position.set(wx, 0.33, wz);
-        wGroup.add(new THREE.Mesh(wheelGeo, tireMat));
-        wGroup.add(new THREE.Mesh(rimGeo, rimMat));
+        wGroup.position.set(wx, a.wheelR, wz);
+        wGroup.add(new THREE.Mesh(a.tireGeo, tireMat));
+        wGroup.add(new THREE.Mesh(a.rimGeo, rimMat));
         car.add(wGroup);
         wheels.push(wGroup);
       }
 
-      const hlY = variant === 'suv' || variant === 'van' ? 0.68 : 0.52;
-      const frontZ = variant === 'van' ? 2.31 : 2.25;
-      for (const hx of [-0.62, 0.62]) {
-        const hl = new THREE.Mesh(hlGeo, hlMat);
-        hl.position.set(hx, hlY, frontZ);
-        car.add(hl);
-      }
-
       const cone = new THREE.Mesh(coneGeo, coneMat);
-      cone.position.set(0, 0.14, frontZ + 5.1);
+      cone.position.set(0, 0.14, a.hlZ + 5.2);
       car.add(cone);
 
       const tlMat = new THREE.MeshStandardMaterial({ color: 0xff1e38, emissive: 0xff1128, emissiveIntensity: 1.8 });
-      const tl = new THREE.Mesh(tlGeo, tlMat);
-      tl.position.set(0, variant === 'suv' ? 0.82 : variant === 'van' ? 0.86 : 0.68, variant === 'van' ? -2.46 : -2.20);
+      const tl = new THREE.Mesh(a.tlGeo, tlMat);
+      tl.position.set(0, a.tlY, a.tlZ);
       car.add(tl);
 
       const axis = i % 2 === 0 ? 'z' : 'x';
@@ -252,35 +527,35 @@ export class Traffic {
       this.vehicles.push({
         mesh: car,
         wheels,
+        wheelR: a.wheelR,
         tlMat,
         alertLight,
         policeLights,
         variant,
         isPolice,
-        isRebel: !isPolice && (i % 5 === 1), // ~20% occasionally run red lights!
-        mass: variant === 'van' ? 2300 : variant === 'suv' ? 1950 : 1450,
+        isRebel: !isPolice && (i % 5 === 1),
+        mass: variant === 'van' ? 2300 : variant === 'suv' ? 1950 : variant === 'sport' ? 1320 : 1480,
         x,
-        y: 0,
+        y: getGroundHeight(x, z),
         z,
         yaw,
         axis,
         dir,
         roadLine,
-        baseSpeed: 12 + (i % 6) * 2.2,
+        baseSpeed: variant === 'sport' ? 18 + (i % 4) * 2.0 : 12 + (i % 6) * 2.0,
         speed: 13,
         turnCooldown: 0,
+        stopCooldown: 0,
         radius: 2.1,
         visible: i < this.activeCount,
-        // Crash & Wreck state
         crashedTimer: 0,
         crashVx: 0,
         crashVz: 0,
         crashYawVel: 0,
-        // Red-light runner / Police Pursuit state
         wanted: false,
         pulledOverTimer: 0,
         pursuingTarget: null,
-        stopCooldown: 0
+        chaseSlot: 0
       });
       car.visible = i < this.activeCount;
     }
@@ -294,57 +569,94 @@ export class Traffic {
     });
   }
 
-  _recycleNearPlayer(v, px, pz) {
-    let bestX = v.x;
-    let bestZ = v.z;
-    let bestAxis = 'z';
-    let bestDir = 1;
-    let bestLine = MAJOR_ROADS_X[0];
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const pickNS = Math.random() < 0.6;
+  /**
+   * Streams cars cleanly out of view (in fog / behind camera) so vehicles NEVER vanish or pop in!
+   */
+  _recycleNearPlayer(v, px, pz, pHeading = 0, behindOnly = false) {
+    const pFwdX = Math.sin(pHeading);
+    const pFwdZ = Math.cos(pHeading);
+    const riverHalfW = getRiverHalfWidth() + 14;
+    let bestCandidate = null;
+    let bestScore = -Infinity;
+
+    const minDist = behindOnly ? 165 : 275;
+    const maxDist = behindOnly ? 255 : 430;
+
+    for (let attempt = 0; attempt < 22; attempt++) {
+      const pickNS = Math.random() < 0.62;
       const dir = Math.random() < 0.5 ? 1 : -1;
       let cx, cz, axis, roadLine;
+
       if (pickNS) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = minDist + Math.random() * (maxDist - minDist);
+        const rawX = px + Math.sin(ang) * dist;
+        const rawZ = pz + Math.cos(ang) * dist;
         roadLine = MAJOR_ROADS_X[0];
         let bestD = Infinity;
         for (const rx of MAJOR_ROADS_X) {
-          const d = Math.abs(rx - (px + (Math.random() - 0.5) * 260));
+          const d = Math.abs(rx - rawX);
           if (d < bestD) { bestD = d; roadLine = rx; }
         }
         axis = 'z';
         cx = roadLine + (dir > 0 ? -4.5 : 4.5);
-        cz = Math.max(-680, Math.min(680, pz + (Math.random() < 0.5 ? 1 : -1) * (120 + Math.random() * 145)));
+        cz = Math.max(-680, Math.min(680, rawZ));
       } else {
         roadLine = BRIDGE_ZS[Math.floor(Math.random() * BRIDGE_ZS.length)];
         axis = 'x';
+        const sign = Math.random() < 0.5 ? 1 : -1;
         cz = roadLine + (dir > 0 ? 4.5 : -4.5);
-        cx = Math.max(-680, Math.min(680, px + (Math.random() < 0.5 ? 1 : -1) * (120 + Math.random() * 145)));
+        cx = Math.max(-680, Math.min(680, px + sign * (minDist + Math.random() * (maxDist - minDist))));
       }
-      bestX = cx; bestZ = cz; bestAxis = axis; bestDir = dir; bestLine = roadLine;
+
+      // Skip points over the river channel off-bridge
+      if (axis === 'z' && Math.abs(cx - getRiverCenterX(cz)) < riverHalfW) continue;
+      if (getGroundHeight(cx, cz) < -0.5) continue;
+
+      const dx = cx - px;
+      const dz = cz - pz;
+      const dPlayer = Math.hypot(dx, dz);
+      if (dPlayer < (behindOnly ? 135 : 220)) continue;
+
+      // Strongly prefer spawning BEHIND or well off-axis so player never sees pop-in ahead!
+      const dot = (dx * pFwdX + dz * pFwdZ) / (dPlayer || 1);
+      if (behindOnly && dot > -0.15) continue;
+
       let clear = true;
       for (let k = 0; k < this.activeCount; k++) {
         const o = this.vehicles[k];
         if (o === v || !o.visible) continue;
-        if (Math.hypot(o.x - cx, o.z - cz) < 16) { clear = false; break; }
+        if (Math.hypot(o.x - cx, o.z - cz) < 22) { clear = false; break; }
       }
-      if (clear) break;
+      if (!clear) continue;
+
+      // Higher score = more hidden (behind camera + nicely far in fog)
+      const score = (1 - dot) * 140 + dPlayer * 0.45;
+      if (score > bestScore) {
+        bestScore = score;
+        bestCandidate = { cx, cz, axis, dir, roadLine };
+      }
     }
-    v.axis = bestAxis;
-    v.dir = bestDir;
-    v.roadLine = bestLine;
-    v.x = bestX;
-    v.z = bestZ;
-    v.speed = v.baseSpeed;
-    v.crashedTimer = 0;
-    v.wanted = false;
-    v.pulledOverTimer = 0;
-    v.pursuingTarget = null;
-    if (v.alertLight) v.alertLight.visible = false;
+
+    if (bestCandidate) {
+      v.axis = bestCandidate.axis;
+      v.dir = bestCandidate.dir;
+      v.roadLine = bestCandidate.roadLine;
+      v.x = bestCandidate.cx;
+      v.z = bestCandidate.cz;
+      v.yaw = v.axis === 'z' ? (v.dir > 0 ? 0 : Math.PI) : (v.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+      v.y = getGroundHeight(v.x, v.z);
+      v.mesh.position.set(v.x, v.y, v.z);
+      v.mesh.rotation.y = v.yaw;
+      v.speed = v.baseSpeed;
+      v.crashedTimer = 0;
+      v.wanted = false;
+      v.pulledOverTimer = 0;
+      v.pursuingTarget = null;
+      if (v.alertLight) v.alertLight.visible = false;
+    }
   }
 
-  /**
-   * Returns true if approaching a RED or YELLOW stop line ahead along v.axis.
-   */
   _isRedLightAhead(v, time) {
     const light = getIntersectionLight(v.axis, time);
     if (light === 'green') return false;
@@ -354,9 +666,7 @@ export class Traffic {
       const inter = interList[i];
       if (v.axis === 'x' && Math.abs(inter - getRiverCenterX(v.z)) < BRIDGE_HALF_SPAN) continue;
       const distAhead = (inter - pos) * v.dir;
-      if (distAhead > 11.5 && distAhead < 24.0) {
-        return true;
-      }
+      if (distAhead > 11.5 && distAhead < 24.0) return true;
     }
     return false;
   }
@@ -364,6 +674,12 @@ export class Traffic {
   update(dt, playerCar, time = 0) {
     const px = playerCar.physics.x;
     const pz = playerCar.physics.z;
+    const pHeading = playerCar.physics.heading || 0;
+    const pFwdX = Math.sin(pHeading);
+    const pFwdZ = Math.cos(pHeading);
+    const pRightX = -pFwdZ;
+    const pRightZ = pFwdX;
+
     const bound = WORLD_HALF_SIZE - 45;
     const fastFlash = Math.floor(time * 9.0) % 2 === 0;
     const slowFlash = Math.floor(time * 3.5) % 2 === 0;
@@ -374,7 +690,7 @@ export class Traffic {
     const playerStars = Math.ceil(playerCar.physics.wantedStars || 0);
     const maxPlayerChasers = Math.min(5, playerStars);
 
-    // Count & recruit active Police Cruisers up to player's Wanted Star level!
+    // Count & recruit active Police Cruisers up to player's Wanted Star level
     const playerChasers = [];
     for (let i = 0; i < this.activeCount; i++) {
       const pv = this.vehicles[i];
@@ -392,10 +708,10 @@ export class Traffic {
       for (let i = 0; i < this.activeCount && chasingPlayerCount < maxPlayerChasers; i++) {
         const pv = this.vehicles[i];
         if (!pv.visible || !pv.isPolice || pv.crashedTimer > 0 || pv.pursuingTarget === playerCar) continue;
-        // Stream reinforcement police cruiser closer if too far away!
+        // Stream far reinforcements ONLY behind the player (never popping in front of windshield!)
         const dp = Math.hypot(pv.x - px, pv.z - pz);
-        if (dp > 220) {
-          this._recycleNearPlayer(pv, px, pz);
+        if (dp > 340) {
+          this._recycleNearPlayer(pv, px, pz, pHeading, true);
         }
         pv.pursuingTarget = playerCar;
         playerChasers.push(pv);
@@ -410,7 +726,6 @@ export class Traffic {
       chasingPlayerCount = 0;
     }
 
-    // Assign each chasing cruiser a distinct flanking slot so they fan out instead of merging!
     const FLANK_SLOTS = [
       { back: 7.5, side: 0.0, speedMul: 1.06 },
       { back: 10.5, side: -7.2, speedMul: 1.01 },
@@ -421,18 +736,12 @@ export class Traffic {
     for (let i = 0; i < playerChasers.length; i++) {
       playerChasers[i].chaseSlot = i;
     }
-    const pHeading = playerCar.physics.heading || 0;
-    const pFwdX = Math.sin(pHeading);
-    const pFwdZ = Math.cos(pHeading);
-    const pRightX = -pFwdZ;
-    const pRightZ = pFwdX;
 
     for (let i = 0; i < this.activeCount; i++) {
       const v = this.vehicles[i];
       if (v.turnCooldown > 0) v.turnCooldown -= dt;
       if (v.stopCooldown > 0) v.stopCooldown -= dt;
 
-      // Police flashing lightbar (fast strobe during pursuit!)
       if (v.policeLights) {
         const strobe = v.pursuingTarget ? fastFlash : slowFlash;
         v.policeLights.red.visible = strobe;
@@ -442,7 +751,7 @@ export class Traffic {
         v.alertLight.visible = v.wanted && slowFlash;
       }
 
-      // 1. Handle crashed / wrecked vehicle sliding realistically to a stop
+      // 1. Crashed / wrecked vehicle sliding smoothly to a stop
       if (v.crashedTimer > 0) {
         v.crashedTimer -= dt;
         v.x += v.crashVx * dt;
@@ -452,14 +761,14 @@ export class Traffic {
         v.crashVx *= damp;
         v.crashVz *= damp;
         v.crashYawVel *= Math.max(0, 1 - 4.5 * dt);
-        v.tlMat.emissiveIntensity = slowFlash ? 5.5 : 1.0; // Hazard blink!
-        v.y = getGroundHeight(v.x, v.z);
+        v.tlMat.emissiveIntensity = slowFlash ? 5.5 : 1.0;
+        v.y = getGroundHeight(v.x, v.z, v.y + 0.8, null, true);
         v.mesh.position.set(v.x, v.y, v.z);
         v.mesh.rotation.y = v.yaw;
         continue;
       }
 
-      // 2. Pulled over by Police!
+      // 2. Pulled over by Police
       if (v.pulledOverTimer > 0) {
         v.pulledOverTimer -= dt;
         v.speed = 0;
@@ -468,16 +777,16 @@ export class Traffic {
           v.wanted = false;
           if (v.alertLight) v.alertLight.visible = false;
         }
-        v.mesh.position.set(v.x, getGroundHeight(v.x, v.z), v.z);
+        v.mesh.position.set(v.x, getGroundHeight(v.x, v.z, v.y + 0.8, null, true), v.z);
         continue;
       }
 
-      // Stream distant non-pursuing cars near player
-      if (!v.pursuingTarget && (Math.abs(v.x - px) > 360 || Math.abs(v.z - pz) > 360)) {
-        this._recycleNearPlayer(v, px, pz);
+      // Stream ONLY cars safely beyond camera far plane (480m > 400m far!)
+      if (!v.pursuingTarget && Math.hypot(v.x - px, v.z - pz) > RECYCLE_DIST) {
+        this._recycleNearPlayer(v, px, pz, pHeading, false);
       }
 
-      // 3. Police AI: seek & chase wanted red-light runners (or close player collisions!)
+      // 3. Police AI pursuit with flanking slots & vehicle separation
       if (v.isPolice) {
         if (!v.pursuingTarget || (!v.pursuingTarget.wanted && v.pursuingTarget !== playerCar)) {
           v.pursuingTarget = null;
@@ -491,7 +800,6 @@ export class Traffic {
               v.pursuingTarget = c;
             }
           }
-          // (Player wanted pursuit recruitment handled above by 5-star system)
         }
 
         if (v.pursuingTarget) {
@@ -511,21 +819,19 @@ export class Traffic {
             continue;
           }
           if (isPlayer) {
-            const distToPlayer = Math.hypot(px - v.x, pz - v.z);
-            if (distToPlayer < 115) policeCloseToPlayer = true;
+            if (dist < 115) policeCloseToPlayer = true;
 
             const slot = FLANK_SLOTS[(v.chaseSlot || 0) % FLANK_SLOTS.length];
-            const slotScale = distToPlayer < 26 ? 0.85 : 1.0;
+            const slotScale = dist < 26 ? 0.85 : 1.0;
             const goalX = px - pFwdX * (slot.back * slotScale) + pRightX * (slot.side * slotScale);
             const goalZ = pz - pFwdZ * (slot.back * slotScale) + pRightZ * (slot.side * slotScale);
 
             const gdx = goalX - v.x;
             const gdz = goalZ - v.z;
             const gDist = Math.hypot(gdx, gdz);
-            let dirX = gDist > 0.01 ? gdx / gDist : 0;
-            let dirZ = gDist > 0.01 ? gdz / gDist : 0;
+            const dirX = gDist > 0.01 ? gdx / gDist : 0;
+            const dirZ = gDist > 0.01 ? gdz / gDist : 0;
 
-            // Repulsion from other police cars & traffic so cruisers never merge!
             let sepX = 0;
             let sepZ = 0;
             for (let j = 0; j < this.activeCount; j++) {
@@ -552,8 +858,7 @@ export class Traffic {
             moveZ /= mLen;
 
             const baseChaseSpeed = (24 + playerStars * 2.8) * slot.speedMul;
-            // Ease speed slightly once tucked right into assigned flank slot behind player
-            const chaseSpeed = gDist < 3.5 && distToPlayer < 16
+            const chaseSpeed = gDist < 3.5 && dist < 16
               ? Math.max(0, Math.min(baseChaseSpeed, (playerCar.physics.speed || 0) * 0.95 + gDist * 2.2))
               : baseChaseSpeed;
 
@@ -566,10 +871,10 @@ export class Traffic {
               const diff = Math.atan2(Math.sin(targetYaw - v.yaw), Math.cos(targetYaw - v.yaw));
               v.yaw += diff * Math.min(1, dt * 6.0);
             }
-            v.y = getGroundHeight(v.x, v.z);
+            v.y = getGroundHeight(v.x, v.z, v.y + 0.8, null, true);
             v.mesh.position.set(v.x, v.y, v.z);
             v.mesh.rotation.y = v.yaw;
-            const spin = (chaseSpeed / 0.33) * dt;
+            const spin = (chaseSpeed / (v.wheelR || 0.33)) * dt;
             for (const w of v.wheels) w.rotation.x += spin;
             continue;
           } else {
@@ -578,47 +883,45 @@ export class Traffic {
             const nz = dz / (dist || 1);
             v.x += nx * chaseSpeed * dt;
             v.z += nz * chaseSpeed * dt;
-            v.yaw = Math.atan2(nx, nz);
-            v.y = getGroundHeight(v.x, v.z);
+            const targetYaw = Math.atan2(nx, nz);
+            const diff = Math.atan2(Math.sin(targetYaw - v.yaw), Math.cos(targetYaw - v.yaw));
+            v.yaw += diff * Math.min(1, dt * 6.0);
+            v.y = getGroundHeight(v.x, v.z, v.y + 0.8, null, true);
             v.mesh.position.set(v.x, v.y, v.z);
             v.mesh.rotation.y = v.yaw;
-            const spin = (chaseSpeed / 0.33) * dt;
+            const spin = (chaseSpeed / (v.wheelR || 0.33)) * dt;
             for (const w of v.wheels) w.rotation.x += spin;
             continue;
           }
         }
       }
 
-      // 4. Normal lane driving + Traffic Signal compliance + Red-Light Runner behavior
+      // 4. Normal lane driving + smooth signal stops + smooth curved turns (NO teleporting!)
       const fx = v.axis === 'x' ? v.dir : 0;
       const fz = v.axis === 'z' ? v.dir : 0;
 
       let targetSpeed = v.wanted ? v.baseSpeed * 1.65 : v.baseSpeed;
-      const redAhead = this._isRedLightAhead(v, time);
-      if (redAhead) {
+      if (this._isRedLightAhead(v, time)) {
         if (v.isRebel && v.stopCooldown <= 0) {
-          // Rebel BLOWS the red light -> becomes WANTED so Police chase & stop it!
           v.wanted = true;
           v.stopCooldown = 14.0;
           targetSpeed = v.baseSpeed * 1.7;
         } else if (!v.wanted) {
-          // Obey the red/yellow traffic light!
           targetSpeed = 0;
         }
       }
 
-      // Obstacle avoidance (player + other traffic)
+      // Obstacle avoidance
       const dpx = px - v.x;
       const dpz = pz - v.z;
       const projP = dpx * fx + dpz * fz;
       const perpP = Math.abs(dpx * (-fz) + dpz * fx);
-      if (projP > 0 && projP < 19 && perpP < 3.5) {
-        targetSpeed = 0;
-      }
+      if (projP > 0 && projP < 19 && perpP < 3.5) targetSpeed = 0;
 
       for (let j = 0; j < this.activeCount; j++) {
         if (i === j) continue;
         const o = this.vehicles[j];
+        if (!o.visible) continue;
         const dx = o.x - v.x;
         const dz = o.z - v.z;
         const proj = dx * fx + dz * fz;
@@ -635,33 +938,43 @@ export class Traffic {
       v.x += fx * v.speed * dt;
       v.z += fz * v.speed * dt;
 
-      const spin = (v.speed / 0.33) * dt;
+      // Smoothly guide vehicle laterally toward its lane center (zero sideways jumps on turns/U-turns!)
+      const laneLerp = Math.min(1, dt * 3.8);
+      if (v.axis === 'z') {
+        const targetX = v.roadLine + (v.dir > 0 ? -4.5 : 4.5);
+        v.x += (targetX - v.x) * laneLerp;
+      } else {
+        const targetZ = v.roadLine + (v.dir > 0 ? 4.5 : -4.5);
+        v.z += (targetZ - v.z) * laneLerp;
+      }
+
+      const spin = (v.speed / (v.wheelR || 0.33)) * dt;
       for (const w of v.wheels) w.rotation.x += spin;
 
+      // Smooth boundary U-turns (no 9m lateral teleport!)
       if (v.axis === 'z' && (v.z > bound || v.z < -bound)) {
         v.dir *= -1;
         v.z = Math.max(-bound, Math.min(bound, v.z));
-        v.x = v.roadLine + (v.dir > 0 ? -4.5 : 4.5);
       } else if (v.axis === 'x' && (v.x > bound || v.x < -bound)) {
         v.dir *= -1;
         v.x = Math.max(-bound, Math.min(bound, v.x));
-        v.z = v.roadLine + (v.dir > 0 ? 4.5 : -4.5);
       }
 
+      // Smooth U-turn before river on non-bridge E-W roads
       if (v.axis === 'x' && !BRIDGE_ZS.includes(v.roadLine)) {
         const rx = getRiverCenterX(v.z);
-        if (Math.abs(v.x - rx) < BRIDGE_HALF_SPAN - 10) {
+        if (Math.abs(v.x - rx) < BRIDGE_HALF_SPAN - 4) {
           v.dir *= -1;
-          v.x += v.dir * 4;
-          v.z = v.roadLine + (v.dir > 0 ? 4.5 : -4.5);
+          v.x += v.dir * 2.5;
         }
       }
 
+      // Smooth curved intersection turn (switches target roadLine without teleporting!)
       if (v.turnCooldown <= 0 && targetSpeed > 2) {
         const pos = v.axis === 'z' ? v.z : v.x;
         const interList = v.axis === 'z' ? MAJOR_ROADS_Z : MAJOR_ROADS_X;
         for (const inter of interList) {
-          if (Math.abs(pos - inter) < 1.6) {
+          if (Math.abs(pos - inter) < 2.2) {
             v.turnCooldown = 4.5;
             if (Math.random() < 0.32) {
               if (v.axis === 'z' && !BRIDGE_ZS.includes(inter) && Math.abs(v.x - getRiverCenterX(inter)) < 120) {
@@ -670,26 +983,23 @@ export class Traffic {
               v.axis = v.axis === 'z' ? 'x' : 'z';
               v.dir = Math.random() < 0.5 ? 1 : -1;
               v.roadLine = inter;
-              if (v.axis === 'z') {
-                v.x = inter + (v.dir > 0 ? -4.5 : 4.5);
-                v.z = pos;
-              } else {
-                v.z = inter + (v.dir > 0 ? 4.5 : -4.5);
-                v.x = pos;
-              }
             }
             break;
           }
         }
       }
 
-      v.yaw = v.axis === 'z' ? (v.dir > 0 ? 0 : Math.PI) : (v.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-      v.y = getGroundHeight(v.x, v.z);
+      // Smooth yaw blend toward target lane heading (zero 1-frame 90°/180° snaps!)
+      const targetYaw = v.axis === 'z' ? (v.dir > 0 ? 0 : Math.PI) : (v.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+      const yawDiff = Math.atan2(Math.sin(targetYaw - v.yaw), Math.cos(targetYaw - v.yaw));
+      v.yaw += yawDiff * Math.min(1, dt * 6.5);
+
+      v.y = getGroundHeight(v.x, v.z, v.y + 0.8, null, true);
       v.mesh.position.set(v.x, v.y, v.z);
       v.mesh.rotation.y = v.yaw;
     }
 
-    // Hard anti-merge pass: guarantee police cruisers NEVER overlap each other or civilian traffic!
+    // Hard anti-merge pass: guarantee police cruisers NEVER overlap each other or civilian traffic
     const MIN_POLICE_SEP = 5.0;
     const MIN_VEH_SEP = 4.4;
     const policeList = [];
@@ -721,7 +1031,6 @@ export class Traffic {
             pb.z += nz * push;
           }
         }
-        // Also separate chasing police cleanly from civilian cars
         if (pa.pursuingTarget) {
           for (let j = 0; j < this.activeCount; j++) {
             const o = this.vehicles[j];
@@ -742,7 +1051,7 @@ export class Traffic {
     }
     for (let a = 0; a < policeList.length; a++) {
       const pa = policeList[a];
-      pa.y = getGroundHeight(pa.x, pa.z);
+      pa.y = getGroundHeight(pa.x, pa.z, pa.y + 0.8, null, true);
       pa.mesh.position.set(pa.x, pa.y, pa.z);
     }
 
